@@ -1,0 +1,4 @@
+build/
+gen/
+*.idsig
+*.keystore
