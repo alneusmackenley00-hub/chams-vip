@@ -102,7 +102,23 @@ public final class License {
                         return;
                     }
                     String dev = deviceId(app);
-                    request("PUT", "codigos/" + key + "/dispositivos/" + dev, "true");
+                    JSONObject devs = o.optJSONObject("dispositivos");
+                    java.util.List<String> bound = new java.util.ArrayList<String>();
+                    if (devs != null) {
+                        java.util.Iterator<String> it = devs.keys();
+                        while (it.hasNext()) {
+                            String id = it.next();
+                            if (devs.optBoolean(id, false)) bound.add(id);
+                        }
+                    }
+                    if (!bound.isEmpty() && !bound.contains(dev)) {
+                        cb.onResult(false, "Key ligada a otro dispositivo. Pide al admin que libere tu device.", 0);
+                        return;
+                    }
+                    if (bound.isEmpty()) {
+                        request("PUT", "codigos/" + key + "/dispositivos/" + dev, "true");
+                        request("PATCH", "codigos/" + key, "{\"totalDispositivos\":1}");
+                    }
                     JSONObject cfg = null;
                     String cfgRaw = request("GET", "config/v2", null);
                     if (cfgRaw != null && !"null".equals(cfgRaw.trim())) {

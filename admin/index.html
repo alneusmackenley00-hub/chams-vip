@@ -732,10 +732,11 @@ function keyCard(k, v) {
       '<div class="bar-prog"><span style="width:' + pct.toFixed(1) + '%"></span></div>' +
       '<div class="dev-chips">' +
         devs.map(function (id) {
-          return '<span class="dev-chip"><span title="' + esc(id) + '">' + esc(id) + '</span><button data-act="rmdev" data-id="' + esc(id) + '" title="quitar">✕</button></span>';
+          return '<span class="dev-chip"><span data-act="copydev" data-id="' + esc(id) + '" title="Copiar ID">' + esc(id) + '</span><button data-act="rmdev" data-id="' + esc(id) + '" title="Liberar este device">✕</button></span>';
         }).join("") +
         '<span class="dev-chip add" data-act="adddev">+ device</span>' +
       '</div>' +
+      '<small class="hint">Control device: ' + (devs.length ? 'bloqueada a ' + devs.length + ' device(s). Solo los IDs listados pueden entrar; quita uno para liberarlo.' : 'libre: el primer device que entre con esta key queda ligado automaticamente.') + '</small>' +
       '<div class="k-actions">' +
         '<button class="btn g xs" data-act="copy">COPIAR</button>' +
         '<button class="btn b xs" data-act="+1">+1D</button>' +
@@ -820,7 +821,8 @@ $("#keyList").addEventListener("click", function (e) {
     deleteKey(key).then(function () { toast("Key borrada"); loadKeys(); });
     return;
   }
-  if (act === "rmdev") { e.stopPropagation(); removeDevice(key, btn.dataset.id); return; }
+  if (act === "copydev") { e.stopPropagation(); copyText(btn.dataset.id); return; }
+  if (act === "rmdev") { e.stopPropagation(); if (confirm("¿Liberar el device " + btn.dataset.id + " ?")) removeDevice(key, btn.dataset.id); return; }
   if (act === "adddev") {
     e.stopPropagation();
     var id = prompt("ID del dispositivo (Android ID):", "");
