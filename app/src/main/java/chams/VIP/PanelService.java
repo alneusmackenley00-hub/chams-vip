@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
@@ -18,6 +19,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -46,7 +48,7 @@ public class PanelService extends Service {
     private static final String BUNDLES = FF + "/gameassetbundles";
     private static final String SKING_DIR = FF + "/optionalavatarres/gameassetbundles";
     private static final String ORIG_SHADER = "shaders.aAAwqINVg4UjewnSTrS0QWMxEE8~3D";
-    private static final String LEGACY_SHADER = "shaders.Dylan~OFCC~3D";
+    private static final String MOD_SHADER = "shaders.Dylan~OFCC~3D";
     private static final String LEGACY_WEAPON = "shaders_solo_arma_8SK_ANTENA ARM.Dylan~OFCC~3D";
     private static final String AVATAR = "optionalab_avatar_66.~2FgZGUNE8yrNe5kuEQXPUJLuAIXs~3D";
     private static final String CHANNEL = "chams_panel";
@@ -75,8 +77,10 @@ public class PanelService extends Service {
     private boolean minimized;
 
     private LinearLayout pageVisual;
+    private LinearLayout pageAim;
     private LinearLayout pageInfo;
     private TextView tabVisual;
+    private TextView tabAim;
     private TextView tabInfo;
     private TextView statusLine;
     private TextView[] infoValues;
@@ -97,6 +101,15 @@ public class PanelService extends Service {
     private int page;
 
     private static final String[] INJECT_KEYS = {"antena_rojo", "antena_morada", "sking_alok"};
+
+    private final Runnable rgbTick = new Runnable() {
+        public void run() {
+            if (fovView == null || fovView.getParent() == null) return;
+            if (!prefs.getBoolean("fov_rgb", false)) return;
+            fovView.invalidate();
+            ui.postDelayed(this, 40);
+        }
+    };
 
     private final Shizuku.OnRequestPermissionResultListener permListener = new Shizuku.OnRequestPermissionResultListener() {
         public void onRequestPermissionResult(int requestCode, int grantResult) {
@@ -187,6 +200,7 @@ public class PanelService extends Service {
         showPanel();
         startMusic();
         updateFov();
+        refreshStatus();
     }
 
     private Notification buildNotification() {
@@ -275,17 +289,6 @@ public class PanelService extends Service {
         return t;
     }
 
-    private TextView sectionTitle(String text) {
-        TextView t = label(text, 9, C_ACCENT);
-        t.setTypeface(null, Typeface.BOLD);
-        t.setLetterSpacing(0.2f);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        p.topMargin = dp(9);
-        p.leftMargin = dp(2);
-        t.setLayoutParams(p);
-        return t;
-    }
-
     private void showPanel() {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
 
@@ -356,57 +359,54 @@ public class PanelService extends Service {
         tabsLp.topMargin = dp(9);
         tabs.setLayoutParams(tabsLp);
 
-        tabVisual = label("VISUAL", 10, C_TEXT);
-        tabVisual.setGravity(Gravity.CENTER);
-        tabVisual.setTypeface(null, Typeface.BOLD);
-        tabVisual.setLetterSpacing(0.14f);
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        tl.rightMargin = dp(4);
-        tabs.addView(tabVisual, tl);
-
-        tabInfo = label("INFO", 10, C_MUTED);
-        tabInfo.setGravity(Gravity.CENTER);
-        tabInfo.setTypeface(null, Typeface.BOLD);
-        tabInfo.setLetterSpacing(0.14f);
-        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        il.leftMargin = dp(4);
-        tabs.addView(tabInfo, il);
+        tabVisual = makeTab("VISUAL");
+        LinearLayout.LayoutParams t0 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        t0.rightMargin = dp(3);
+        tabs.addView(tabVisual, t0);
+        tabAim = makeTab("AIM");
+        LinearLayout.LayoutParams t1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        t1.leftMargin = dp(3);
+        t1.rightMargin = dp(3);
+        tabs.addView(tabAim, t1);
+        tabInfo = makeTab("INFO");
+        LinearLayout.LayoutParams t2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        t2.leftMargin = dp(3);
+        tabs.addView(tabInfo, t2);
         tabVisual.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 showPage(0);
             }
         });
-        tabInfo.setOnClickListener(new View.OnClickListener() {
+        tabAim.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 showPage(1);
             }
         });
+        tabInfo.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                showPage(2);
+            }
+        });
         box.addView(tabs);
 
+        // VISUAL table
         pageVisual = new LinearLayout(this);
         pageVisual.setOrientation(LinearLayout.VERTICAL);
-
-        pageVisual.addView(sectionTitle("AIM"));
-        pageVisual.addView(toggleRow("AIM LEGIT", "Aim legit", "aim"));
-        pageVisual.addView(toggleRow("FOV", "Circulo FOV real", "fov"));
-        pageVisual.addView(fovSizeRow());
-        pageVisual.addView(fovColorRow());
-        pageVisual.addView(toggleRow("ANTI RECORD", "Anti record", "anti_record"));
-
-        pageVisual.addView(sectionTitle("VISUAL"));
         pageVisual.addView(toggleRow("ANTENA ROJO", "Hologram rojo", "antena_rojo"));
         pageVisual.addView(toggleRow("ANTENA MORADA", "Hologram morada", "antena_morada"));
         pageVisual.addView(toggleRow("SKING ALOK", "Skin Alok", "sking_alok"));
 
-        statusLine = label("", 9, C_MUTED);
-        statusLine.setGravity(Gravity.CENTER);
-        statusLine.setBackground(grad(0xFF1A0F13, 0xFF120B0E, 10, 0xFF3A141B));
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26));
-        slp.topMargin = dp(8);
-        statusLine.setLayoutParams(slp);
-        pageVisual.addView(statusLine);
+        // AIM table
+        pageAim = new LinearLayout(this);
+        pageAim.setOrientation(LinearLayout.VERTICAL);
+        pageAim.addView(toggleRow("AIM LEGIT", "Aim legit", "aim"));
+        pageAim.addView(toggleRow("FOV", "Circulo FOV real", "fov"));
+        pageAim.addView(fovSizeRow());
+        pageAim.addView(fovColorRow());
+        pageAim.addView(toggleRow("FOV AUTO RGB", "Color RGB animado", "fov_rgb"));
+        pageAim.addView(toggleRow("ANTI RECORD", "Anti record", "anti_record"));
 
-        // INFO table kept as before
+        // INFO table
         pageInfo = new LinearLayout(this);
         pageInfo.setOrientation(LinearLayout.VERTICAL);
         pageInfo.setBackground(grad(C_CARD_TOP, C_CARD_BOTTOM, 14, C_STROKE));
@@ -415,13 +415,13 @@ public class PanelService extends Service {
         pilp.topMargin = dp(9);
         pageInfo.setLayoutParams(pilp);
 
-        String[] keys = {"KEY", "SELLER", "EXPIRA", "DEVICE", "SHIZUKU", "ROOT", "ANTENA", "ARMAS"};
+        String[] keys = {"KEY", "SELLER", "EXPIRA", "DEVICE", "SHIZUKU", "ROOT"};
         infoValues = new TextView[keys.length];
         for (int i = 0; i < keys.length; i++) {
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.HORIZONTAL);
             r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(0, dp(6), 0, dp(6));
+            r.setPadding(0, dp(7), 0, dp(7));
             TextView k = label(keys[i], 9, C_DIM);
             k.setTypeface(null, Typeface.BOLD);
             k.setLetterSpacing(0.08f);
@@ -442,7 +442,7 @@ public class PanelService extends Service {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
-        alp.topMargin = dp(8);
+        alp.topMargin = dp(10);
         actions.setLayoutParams(alp);
 
         TextView auth = label("AUTORIZAR SHIZUKU", 9, C_TEXT);
@@ -474,17 +474,20 @@ public class PanelService extends Service {
         });
         pageInfo.addView(actions);
 
-        TextView pathNote = label("RUTA: Android/data/com.dts.freefireth/...", 8, C_DIM);
-        pathNote.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        plp.topMargin = dp(7);
-        pageInfo.addView(pathNote, plp);
-
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.addView(pageVisual);
+        content.addView(pageAim);
         content.addView(pageInfo);
         box.addView(content);
+
+        statusLine = label("", 9, C_MUTED);
+        statusLine.setGravity(Gravity.CENTER);
+        statusLine.setBackground(grad(0xFF1A0F13, 0xFF120B0E, 10, 0xFF3A141B));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26));
+        slp.topMargin = dp(9);
+        statusLine.setLayoutParams(slp);
+        box.addView(statusLine);
 
         header.setOnTouchListener(new View.OnTouchListener() {
             private float dx;
@@ -519,6 +522,14 @@ public class PanelService extends Service {
         lp.y = dp(56);
         wm.addView(root, lp);
         showPage(0);
+    }
+
+    private TextView makeTab(String text) {
+        TextView t = label(text, 10, C_MUTED);
+        t.setGravity(Gravity.CENTER);
+        t.setTypeface(null, Typeface.BOLD);
+        t.setLetterSpacing(0.12f);
+        return t;
     }
 
     private LinearLayout rowBase(String name, String sub) {
@@ -592,6 +603,9 @@ public class PanelService extends Service {
                 } else if ("fov".equals(key)) {
                     updateFov();
                     toast(checked ? "FOV activado" : "FOV desactivado");
+                } else if ("fov_rgb".equals(key)) {
+                    updateFov();
+                    toast(checked ? "FOV AUTO RGB activado" : "FOV AUTO RGB desactivado");
                 } else if ("aim".equals(key)) {
                     toast(checked ? "AIM LEGIT activado" : "AIM LEGIT desactivado");
                 } else if ("anti_record".equals(key)) {
@@ -677,9 +691,10 @@ public class PanelService extends Service {
             dot.setBackground(colorDotDrawable(col, col == current));
             dot.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    prefs.edit().putInt("fov_color", col).apply();
+                    prefs.edit().putInt("fov_color", col).putBoolean("fov_rgb", false).apply();
+                    setSwitch("fov_rgb", false);
                     updateColorDots();
-                    if (fovView != null) fovView.invalidate();
+                    updateFov();
                     toast("FOV color cambiado");
                 }
             });
@@ -708,6 +723,7 @@ public class PanelService extends Service {
     private void updateFov() {
         if (wm == null) return;
         boolean show = prefs.getBoolean("fov", false);
+        ui.removeCallbacks(rgbTick);
         try {
             if (show) {
                 if (fovView == null) {
@@ -729,6 +745,9 @@ public class PanelService extends Service {
                     wm.addView(fovView, fovLp);
                 }
                 fovView.invalidate();
+                if (prefs.getBoolean("fov_rgb", false)) {
+                    ui.postDelayed(rgbTick, 40);
+                }
             } else if (fovView != null && fovView.getParent() != null) {
                 wm.removeView(fovView);
             }
@@ -751,7 +770,13 @@ public class PanelService extends Service {
             int cx = getWidth() / 2;
             int cy = getHeight() / 2;
             int r = dp(prefs.getInt("fov_size", 90));
-            int col = prefs.getInt("fov_color", FOV_COLORS[0]);
+            int col;
+            if (prefs.getBoolean("fov_rgb", false)) {
+                float hue = (SystemClock.uptimeMillis() / 10f) % 360f;
+                col = Color.HSVToColor(new float[]{hue, 0.9f, 1f});
+            } else {
+                col = prefs.getInt("fov_color", FOV_COLORS[0]);
+            }
 
             glow.setStyle(Paint.Style.STROKE);
             glow.setStrokeWidth(dp(9));
@@ -787,18 +812,22 @@ public class PanelService extends Service {
 
     private void showPage(int p) {
         page = p;
-        if (pageVisual == null || pageInfo == null) return;
+        if (pageVisual == null || pageAim == null || pageInfo == null) return;
         pageVisual.setVisibility(p == 0 ? View.VISIBLE : View.GONE);
-        pageInfo.setVisibility(p == 1 ? View.VISIBLE : View.GONE);
-        tabVisual.setTextColor(p == 0 ? C_TEXT : C_MUTED);
-        tabInfo.setTextColor(p == 1 ? C_TEXT : C_MUTED);
-        tabVisual.setBackground(p == 0
-                ? grad(0xFFE5202F, 0xFF8E0D17, 12, 0xFFFF4D5A)
-                : grad(0xFF1A1014, 0xFF100A0D, 12, C_STROKE));
-        tabInfo.setBackground(p == 1
-                ? grad(0xFFE5202F, 0xFF8E0D17, 12, 0xFFFF4D5A)
-                : grad(0xFF1A1014, 0xFF100A0D, 12, C_STROKE));
+        pageAim.setVisibility(p == 1 ? View.VISIBLE : View.GONE);
+        pageInfo.setVisibility(p == 2 ? View.VISIBLE : View.GONE);
+        styleTab(tabVisual, p == 0);
+        styleTab(tabAim, p == 1);
+        styleTab(tabInfo, p == 2);
         refreshStatus();
+    }
+
+    private void styleTab(TextView t, boolean active) {
+        if (t == null) return;
+        t.setTextColor(active ? C_TEXT : C_MUTED);
+        t.setBackground(active
+                ? grad(0xFFE5202F, 0xFF8E0D17, 12, 0xFFFF4D5A)
+                : grad(0xFF1A1014, 0xFF100A0D, 12, C_STROKE));
     }
 
     private View buildOrb() {
@@ -969,21 +998,14 @@ public class PanelService extends Service {
                 String dev = Build.MANUFACTURER + " " + Build.MODEL;
                 long exp = prefs.getLong("expires", 0L);
                 String expText = exp > 0 ? new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(new Date(exp)) : "--";
-                boolean rojo = prefs.getBoolean("antena_rojo", false);
-                boolean morada = prefs.getBoolean("antena_morada", false);
-                boolean sking = prefs.getBoolean("sking_alok", false);
                 infoValues[0].setText(key.isEmpty() ? "--" : key);
                 infoValues[1].setText("CHAMS VIP");
                 infoValues[2].setText(expText);
                 infoValues[3].setText(dev);
                 infoValues[4].setText(sh);
                 infoValues[5].setText(ShizukuHelper.rootOk() ? "SI" : "NO");
-                infoValues[6].setText(rojo ? "ROJO" : (morada ? "MORADA" : "OFF"));
-                infoValues[7].setText(sking ? "ALOK" : "OFF");
                 boolean ready = ShizukuHelper.ready();
                 infoValues[4].setTextColor(ready ? C_GREEN : (ShizukuHelper.ping() ? C_ACCENT : C_MUTED));
-                infoValues[6].setTextColor((rojo || morada) ? C_GREEN : C_MUTED);
-                infoValues[7].setTextColor(sking ? C_GREEN : C_MUTED);
             }
         });
     }
@@ -1017,32 +1039,26 @@ public class PanelService extends Service {
         }).start();
     }
 
-    private int cleanupLegacy() {
-        return ShizukuHelper.runShell("/system/bin/rm -f '" + BUNDLES + "/" + LEGACY_SHADER + "' '"
-                + BUNDLES + "/" + LEGACY_WEAPON + "'");
-    }
-
-    private int restoreAntenaFiles() {
-        int c = cleanupLegacy();
+    private int cleanOldState() {
+        int c = ShizukuHelper.runShell("/system/bin/rm -f '" + BUNDLES + "/" + LEGACY_WEAPON + "'");
         if (c != 0) return c;
-        c = ShizukuHelper.writeAsset(this, "fileinfo_orig", FF + "/fileinfo");
+        c = ShizukuHelper.runShell("/system/bin/rm -f '" + BUNDLES + "/" + MOD_SHADER + "'");
         if (c != 0) return c;
-        return ShizukuHelper.writeAsset(this, "customeffectOri", BUNDLES + "/" + ORIG_SHADER);
+        c = ShizukuHelper.writeAsset(this, "customeffectOri", BUNDLES + "/" + ORIG_SHADER);
+        if (c != 0) return c;
+        return ShizukuHelper.writeAsset(this, "fileinfo_orig", FF + "/fileinfo");
     }
 
     private int doInject(String mode, boolean on) {
         try {
             if ("antena_rojo".equals(mode) || "antena_morada".equals(mode)) {
+                int c = cleanOldState();
+                if (c != 0) return c;
                 if (on) {
-                    int c = cleanupLegacy();
-                    if (c != 0) return c;
-                    c = ShizukuHelper.writeAsset(this, "fileinfo_mod", FF + "/fileinfo");
-                    if (c != 0) return c;
                     String shader = "antena_rojo".equals(mode) ? "antena_rojo" : "antena_morada";
-                    return ShizukuHelper.writeAsset(this, shader, BUNDLES + "/" + ORIG_SHADER);
-                } else {
-                    return restoreAntenaFiles();
+                    return ShizukuHelper.writeAsset(this, shader, BUNDLES + "/" + MOD_SHADER);
                 }
+                return 0;
             }
             if ("sking_alok".equals(mode)) {
                 String src = on ? "sking_alok" : "sking_orig";
@@ -1068,6 +1084,7 @@ public class PanelService extends Service {
         } catch (Throwable ignored) {
         }
         ui.removeCallbacks(binderPoll);
+        ui.removeCallbacks(rgbTick);
         if (music != null) {
             try {
                 music.stop();
