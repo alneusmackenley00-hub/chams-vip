@@ -20,6 +20,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.CompoundButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -108,6 +109,14 @@ public class PanelService extends Service {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.mipmap.ic_launcher);
+        logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        logoLp.rightMargin = dp(6);
+        header.addView(logo, logoLp);
+
         TextView title = label("CHAMS VIP", 13, 0xFFE11D2A);
         title.setTypeface(null, Typeface.BOLD);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -131,9 +140,10 @@ public class PanelService extends Service {
         header.addView(close);
         box.addView(header);
 
-        box.addView(row("AIM", "aim"));
-        box.addView(row("VISUAL", "visual"));
-        box.addView(row("INFO", "info"));
+        box.addView(row("AIM", "AIM LEGIT", "aim"));
+        box.addView(row("ANTENA", "HOLO ANTENA", "antena"));
+        box.addView(row("ARMAS", "HOLO ARMAS", "armas"));
+        box.addView(row("INFO", "STATUS", "info"));
 
         status = label("", 10, 0xFF9A9AA6);
         status.setPadding(dp(2), dp(6), dp(2), 0);
@@ -176,7 +186,7 @@ public class PanelService extends Service {
         refreshStatus();
     }
 
-    private LinearLayout row(String name, final String key) {
+    private LinearLayout row(String name, String sub, final String key) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
@@ -186,9 +196,15 @@ public class PanelService extends Service {
         rlp.topMargin = dp(6);
         r.setLayoutParams(rlp);
 
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setGravity(Gravity.CENTER_VERTICAL);
         TextView t = label(name, 12, 0xFFF2F2F5);
         t.setTypeface(null, Typeface.BOLD);
-        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        texts.addView(t);
+        TextView s = label(sub, 8, 0xFF7A7A88);
+        texts.addView(s);
+        r.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         Switch sw = new Switch(this);
         sw.setChecked(prefs.getBoolean(key, false));
@@ -196,22 +212,18 @@ public class PanelService extends Service {
             public void onCheckedChanged(CompoundButton b, boolean checked) {
                 if (suppress) return;
                 prefs.edit().putBoolean(key, checked).apply();
-                if ("visual".equals(key)) {
-                    if (checked) {
-                        if (!ShizukuHelper.granted()) {
-                            ShizukuHelper.request();
-                            toast("Autorise Shizuku y vuelve a activar VISUAL");
-                            suppress = true;
-                            b.setChecked(false);
-                            suppress = false;
-                            prefs.edit().putBoolean(key, false).apply();
-                            refreshStatus();
-                            return;
-                        }
-                        inject(true);
-                    } else {
-                        inject(false);
+                if ("antena".equals(key) || "armas".equals(key)) {
+                    if (checked && !ShizukuHelper.granted()) {
+                        ShizukuHelper.request();
+                        toast("Autorise Shizuku y vuelve a activar " + key.toUpperCase());
+                        suppress = true;
+                        b.setChecked(false);
+                        suppress = false;
+                        prefs.edit().putBoolean(key, false).apply();
+                        refreshStatus();
+                        return;
                     }
+                    inject(key, checked);
                 } else if ("info".equals(key)) {
                     status.setVisibility(checked ? View.VISIBLE : View.GONE);
                     refreshStatus();
@@ -235,7 +247,8 @@ public class PanelService extends Service {
                 String key = prefs.getString("key", "");
                 String txt = ShizukuHelper.statusText()
                         + "\nKey: " + key
-                        + "\nInyeccion: " + (prefs.getBoolean("visual", false) ? "activa" : "apagada");
+                        + "\nANTENA: " + (prefs.getBoolean("antena", false) ? "inyectado" : "apagado")
+                        + "\nARMAS: " + (prefs.getBoolean("armas", false) ? "inyectado" : "apagado");
                 status.setText(txt);
             }
         });
@@ -257,28 +270,37 @@ public class PanelService extends Service {
         return out;
     }
 
-    private void inject(final boolean on) {
+    private void inject(final String mode, final boolean on) {
         refreshStatus();
         new Thread(new Runnable() {
             public void run() {
                 int code;
                 try {
                     String cmd;
-                    if (on) {
-                        String fi = cacheFile("fileinfo_mod").getAbsolutePath();
-                        String ha = cacheFile("holo_antena").getAbsolutePath();
-                        String hw = cacheFile("holo_armas").getAbsolutePath();
-                        cmd = "mkdir -p '" + BUNDLES + "'"
-                                + " && cp -f '" + fi + "' '" + FF + "/fileinfo'"
-                                + " && cp -f '" + ha + "' '" + BUNDLES + "/" + MOD_SHADER + "'"
-                                + " && cp -f '" + hw + "' '" + BUNDLES + "/" + MOD_WEAPON + "'"
-                                + " && chmod 644 '" + FF + "/fileinfo' '" + BUNDLES + "/" + MOD_SHADER + "' '" + BUNDLES + "/" + MOD_WEAPON + "'";
+                    if ("antena".equals(mode)) {
+                        if (on) {
+                            String fi = cacheFile("fileinfo_mod").getAbsolutePath();
+                            String ha = cacheFile("holo_antena").getAbsolutePath();
+                            cmd = "mkdir -p '" + BUNDLES + "'"
+                                    + " && cp -f '" + fi + "' '" + FF + "/fileinfo'"
+                                    + " && cp -f '" + ha + "' '" + BUNDLES + "/" + MOD_SHADER + "'"
+                                    + " && chmod 644 '" + FF + "/fileinfo' '" + BUNDLES + "/" + MOD_SHADER + "'";
+                        } else {
+                            String fi = cacheFile("fileinfo_orig").getAbsolutePath();
+                            String or = cacheFile("customeffectOri").getAbsolutePath();
+                            cmd = "cp -f '" + fi + "' '" + FF + "/fileinfo'"
+                                    + " ; cp -f '" + or + "' '" + BUNDLES + "/" + ORIG_SHADER + "'"
+                                    + " ; rm -f '" + BUNDLES + "/" + MOD_SHADER + "'";
+                        }
                     } else {
-                        String fi = cacheFile("fileinfo_orig").getAbsolutePath();
-                        String or = cacheFile("customeffectOri").getAbsolutePath();
-                        cmd = "cp -f '" + fi + "' '" + FF + "/fileinfo'"
-                                + " ; cp -f '" + or + "' '" + BUNDLES + "/" + ORIG_SHADER + "'"
-                                + " ; rm -f '" + BUNDLES + "/" + MOD_SHADER + "' '" + BUNDLES + "/" + MOD_WEAPON + "'";
+                        if (on) {
+                            String hw = cacheFile("holo_armas").getAbsolutePath();
+                            cmd = "mkdir -p '" + BUNDLES + "'"
+                                    + " && cp -f '" + hw + "' '" + BUNDLES + "/" + MOD_WEAPON + "'"
+                                    + " && chmod 644 '" + BUNDLES + "/" + MOD_WEAPON + "'";
+                        } else {
+                            cmd = "rm -f '" + BUNDLES + "/" + MOD_WEAPON + "'";
+                        }
                     }
                     code = ShizukuHelper.runShell(cmd);
                 } catch (Throwable t) {
@@ -288,12 +310,11 @@ public class PanelService extends Service {
                 ui.post(new Runnable() {
                     public void run() {
                         if (c == 0) {
-                            toast(on ? "VISUAL inyectado" : "VISUAL restaurado");
+                            toast(mode.toUpperCase() + (on ? " inyectado" : " restaurado"));
                         } else {
-                            toast("Error de inyeccion (" + c + ")");
-                            prefs.edit().putBoolean("visual", false).apply();
+                            toast("Error de inyeccion " + mode.toUpperCase() + " (" + c + ")");
+                            prefs.edit().putBoolean(mode, false).apply();
                             suppress = true;
-                            // refresh switches
                             showPanel();
                             suppress = false;
                         }
