@@ -1,0 +1,77 @@
+:root{
+  --bg:#050506; --panel:#0b0b0e; --card:#111116; --line:#1d1d24;
+  --red:#e11d2a; --red2:#ff3b45; --txt:#f2f2f5; --mut:#8c8c99; --ok:#2ecc71;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);font-family:-apple-system,Roboto,"Segoe UI",sans-serif}
+body{min-height:100vh;background:radial-gradient(900px 400px at 50% -10%,#2a0508 0%,var(--bg) 60%)}
+.wrap{max-width:920px;margin:0 auto;padding:18px 14px 40px}
+h1{margin:0;font-size:22px;letter-spacing:.08em}
+h1 span{color:var(--red2)}
+.sub{color:var(--mut);font-size:12px;letter-spacing:.22em;margin-top:4px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+.logo{display:flex;align-items:center;gap:10px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--red2);box-shadow:0 0 12px var(--red2)}
+.tabs{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px;margin-bottom:16px}
+.tab{flex:1;padding:11px 6px;border-radius:10px;text-align:center;font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--mut);cursor:pointer;text-transform:uppercase}
+.tab.on{background:linear-gradient(90deg,#c81a22,#8a0610);color:#fff}
+.stats{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.stat{flex:1;min-width:70px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center}
+.stat b{display:block;font-size:20px;color:#fff}
+.stat span{font-size:10px;color:var(--mut);letter-spacing:.14em;text-transform:uppercase}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:12px;letter-spacing:.2em;color:var(--red2);text-transform:uppercase}
+label{display:block;font-size:11px;color:var(--mut);margin:8px 0 4px;letter-spacing:.08em}
+input,textarea,select{width:100%;background:#08080b;border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:11px 12px;font-size:14px;outline:none}
+input:focus,textarea:focus{border-color:var(--red)}
+textarea{min-height:64px;resize:vertical}
+.btn{border:0;border-radius:10px;padding:12px 14px;font-weight:700;font-size:13px;letter-spacing:.08em;cursor:pointer}
+.btn.p{background:linear-gradient(90deg,#c81a22,#8a0610);color:#fff}
+.btn.g{background:#14141a;color:var(--txt);border:1px solid var(--line)}
+.btn.d{background:#2a0c0e;color:#ff8a90;border:1px solid #4a1418}
+.btn:active{transform:scale(.98)}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.key{background:#08080b;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.key .k{font-family:monospace;font-size:15px;font-weight:700;letter-spacing:.04em;word-break:break-all}
+.key .meta{font-size:11px;color:var(--mut);margin:6px 0 10px;line-height:1.6}
+.tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:700;letter-spacing:.08em;margin-right:6px}
+.t-ok{background:#0d2a17;color:#4ade80}
+.t-ban{background:#2a0c0e;color:#ff6b70}
+.t-exp{background:#2a1f0c;color:#fbbf24}
+.k-actions{display:flex;gap:6px;flex-wrap:wrap}
+.k-actions .btn{padding:8px 10px;font-size:11px;flex:0 0 auto}
+.dev{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px;display:none}
+.dev.open{display:block}
+.dev div{font-size:11px;color:var(--mut);font-family:monospace;word-break:break-all;padding:3px 0}
+.msg{font-size:12px;color:var(--ok);min-height:16px;margin-top:8px}
+.err{color:#ff6b70}
+.hidden{display:none}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#08080b;border:1px solid var(--line);border-radius:10px;padding:12px}
+.sw b{font-size:13px}
+.sw small{display:block;color:var(--mut);font-size:11px;margin-top:3px}
+.toggle{width:50px;height:28px;border-radius:20px;background:#22222a;position:relative;cursor:pointer;flex:0 0 50px;transition:.2s}
+.toggle::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}
+.toggle.on{background:var(--red)}
+.toggle.on::after{left:25px}
+.loginbox{max-width:380px;margin:18vh auto 0}
+.loginbox .btn{width:100%;margin-top:14px}
+.foot{text-align:center;color:#55555f;font-size:11px;margin-top:22px;letter-spacing:.2em}
+.badge{background:#14141a;border:1px solid var(--line);color:var(--mut);font-size:11px;padding:6px 10px;border-radius:20px}
+
+/* login preview */
+.pv{--c:#e11d2a;background:#050506;border:1px solid var(--line);border-radius:18px;padding:22px 16px 18px;display:flex;flex-direction:column;align-items:center;text-align:center;position:relative;overflow:hidden}
+.pv::before{content:"";position:absolute;inset:-40% -20% auto -20%;height:60%;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--c) 30%,transparent),transparent 70%);pointer-events:none}
+.pvLogo{width:84px;height:84px;object-fit:contain;filter:drop-shadow(0 0 14px color-mix(in srgb,var(--c) 60%,transparent));margin-top:6px;border-radius:16px;display:none}
+.pvLogo.show{display:block}
+.pvWelcome{font-size:9px;letter-spacing:.3em;color:#e9e9ef;margin-top:12px}
+.pvTitle{font-size:26px;font-weight:900;font-family:"Arial Black",Impact,sans-serif;margin-top:4px;text-shadow:0 0 14px color-mix(in srgb,var(--c) 60%,transparent)}
+.pvTitle b{color:#fff}.pvTitle em{color:var(--c);font-style:normal;margin-left:8px}
+.pvSub{font-size:9px;letter-spacing:.3em;color:#8c8c99;margin-top:6px}
+.pvInput{width:100%;max-width:300px;margin-top:18px;background:#0d0d10;border:2px solid var(--c);border-radius:14px;box-shadow:0 0 16px color-mix(in srgb,var(--c) 45%,transparent);padding:9px 12px;text-align:left}
+.pvInput span{display:block;font-size:9px;color:#b9b9c4}
+.pvInput b{font-family:monospace;font-size:12px;color:#fff;font-weight:600}
+.pvBtns{display:flex;gap:8px;width:100%;max-width:300px;margin-top:8px}
+.pvLogin{flex:1;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#fff;background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 60%,#000));box-shadow:0 0 14px color-mix(in srgb,var(--c) 55%,transparent)}
+.pvBuy{flex:1;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#fff;border:1.5px solid var(--c)}
+.pvSecure{font-size:9px;color:#8c8c99;margin-top:14px;letter-spacing:.06em}

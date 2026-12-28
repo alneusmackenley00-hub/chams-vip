@@ -86,15 +86,22 @@ public class MainActivity extends Activity {
                 final String sub = parse(loginRaw, "subtitulo", null);
                 final String wa = parse(linksRaw, "whatsapp", null);
                 final String buy = parse(linksRaw, "getKey", null);
+                final String color = parse(loginRaw, "color", null);
                 if (wa != null && wa.startsWith("http")) prefs.edit().putString("linkWhats", wa).apply();
                 if (buy != null && buy.startsWith("http")) prefs.edit().putString("linkBuy", buy).apply();
-                if (title != null || sub != null) {
+                if (title != null || sub != null || color != null) {
                     runOnUiThread(new Runnable() {
                         public void run() {
                             TextView t = (TextView) findViewById(R.id.title);
                             TextView s = (TextView) findViewById(R.id.subtitle);
                             if (title != null) t.setText(title + (vip != null ? " " + vip : ""));
                             if (sub != null) s.setText(sub);
+                            if (color != null && color.startsWith("#")) {
+                                try {
+                                    s.setTextColor(android.graphics.Color.parseColor(color));
+                                } catch (Throwable ignored) {
+                                }
+                            }
                         }
                     });
                 }

@@ -101,7 +101,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginLeft="10dp"
-            android:text="v2.1.0"
+            android:text="v2.4.0"
             android:textColor="#6E6068"
             android:textSize="10sp" />
     </LinearLayout>

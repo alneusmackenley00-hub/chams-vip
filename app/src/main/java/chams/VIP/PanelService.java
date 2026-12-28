@@ -41,6 +41,8 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
+import org.json.JSONObject;
+
 import rikka.shizuku.Shizuku;
 
 public class PanelService extends Service {
@@ -89,6 +91,8 @@ public class PanelService extends Service {
     private final Map<Integer, View> colorDots = new HashMap<Integer, View>();
     private View fovView;
     private WindowManager.LayoutParams fovLp;
+    private final Map<String, View> menuRows = new HashMap<String, View>();
+    private boolean panelShown;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
@@ -101,6 +105,13 @@ public class PanelService extends Service {
     private int page;
 
     private static final String[] INJECT_KEYS = {"antena_rojo", "antena_morada", "sking_alok"};
+
+    private final Runnable menuTick = new Runnable() {
+        public void run() {
+            fetchRemote();
+            ui.postDelayed(this, 12000);
+        }
+    };
 
     private final Runnable rgbTick = new Runnable() {
         public void run() {
@@ -119,6 +130,7 @@ public class PanelService extends Service {
                 ui.post(new Runnable() {
                     public void run() {
                         toast("Shizuku autorizado");
+                        showPanelIfNeeded();
                         retryPending();
                         refreshStatus();
                     }
@@ -126,8 +138,15 @@ public class PanelService extends Service {
             } else {
                 ui.post(new Runnable() {
                     public void run() {
-                        toast("Permiso Shizuku denegado");
+                        toast("Shizuku obligatorio para abrir el menu");
                         revertPending();
+                        if (!ShizukuHelper.ready()) {
+                            ui.postDelayed(new Runnable() {
+                                public void run() {
+                                    requestAccess();
+                                }
+                            }, 2000);
+                        }
                         refreshStatus();
                     }
                 });
@@ -142,6 +161,7 @@ public class PanelService extends Service {
                     if (permRequested && !ShizukuHelper.granted() && !ShizukuHelper.rootOk()) {
                         ShizukuHelper.request();
                     }
+                    if (ShizukuHelper.ready()) showPanelIfNeeded();
                     refreshStatus();
                 }
             });
@@ -168,6 +188,7 @@ public class PanelService extends Service {
                 polling = false;
                 if (ShizukuHelper.granted()) {
                     permRequested = false;
+                    showPanelIfNeeded();
                     retryPending();
                 } else {
                     ShizukuHelper.request();
@@ -176,9 +197,8 @@ public class PanelService extends Service {
                 return;
             }
             pollCount++;
-            if (pollCount > 30) {
+            if (pollCount > 60) {
                 polling = false;
-                permRequested = false;
                 refreshStatus();
                 return;
             }
@@ -197,10 +217,128 @@ public class PanelService extends Service {
         } catch (Throwable ignored) {
         }
         startForeground(1, buildNotification());
-        showPanel();
         startMusic();
-        updateFov();
+        ensureAccessAndShow();
         refreshStatus();
+        ui.postDelayed(menuTick, 1500);
+    }
+
+    private void ensureAccessAndShow() {
+        if (ShizukuHelper.ready()) {
+            showPanelIfNeeded();
+            retryPending();
+            return;
+        }
+        toast(ShizukuHelper.installed(this)
+                ? "Autoriza Shizuku para abrir el menu CHAMS VIP"
+                : "Instala y activa Shizuku para abrir el menu");
+        requestAccess();
+    }
+
+    private void showPanelIfNeeded() {
+        if (wm == null) {
+            showPanel();
+        } else if (root != null && root.getParent() == null) {
+            try {
+                wm.addView(root, lp);
+            } catch (Throwable ignored) {
+            }
+        } else if (root == null) {
+            showPanel();
+        }
+        updateFov();
+        if (switches.containsKey("music")) setSwitch("music", musicOn);
+        fetchRemote();
+    }
+
+    private void fetchRemote() {
+        if (root == null) return;
+        new Thread(new Runnable() {
+            public void run() {
+                final String cfg = License.fetchJson("config/v2");
+                final String menu = License.fetchJson("config/v2/panel/menu");
+                ui.post(new Runnable() {
+                    public void run() {
+                        applyRemote(cfg, menu);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void applyRemote(String cfgRaw, String menuRaw) {
+        try {
+            if (cfgRaw != null && !"null".equals(cfgRaw.trim())) {
+                JSONObject c = new JSONObject(cfgRaw);
+                int ses = c.optInt("sesionVersion", 0);
+                if (ses > prefs.getInt("sesionVersion", 0)) {
+                    toast("Revalidando acceso...");
+                    stopSelf();
+                    Intent i = new Intent(PanelService.this, MainActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    startActivity(i);
+                    return;
+                }
+                if (c.optBoolean("mantenimientoActivo", false)) {
+                    toast(c.optString("mensajeMantenimiento", "Sistema en mantenimiento"));
+                    stopSelf();
+                    return;
+                }
+            }
+            JSONObject m = null;
+            if (menuRaw != null && !"null".equals(menuRaw.trim())) {
+                m = new JSONObject(menuRaw);
+            }
+            applyMenu(m);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean menuEnabled(JSONObject m, String key) {
+        if (m == null || !m.has(key)) return true;
+        Object v = m.opt(key);
+        if (v instanceof Boolean) return ((Boolean) v).booleanValue();
+        if (v instanceof Number) return ((Number) v).intValue() != 0;
+        String s = String.valueOf(v).trim().toLowerCase();
+        return !(s.equals("false") || s.equals("off") || s.equals("0") || s.equals("no") || s.equals("lock"));
+    }
+
+    private void applyMenu(JSONObject m) {
+        String[][] map = {
+                {"antenaRojo", "antena_rojo"},
+                {"antenaMorada", "antena_morada"},
+                {"skingAlok", "sking_alok"},
+                {"antiRecord", "anti_record"},
+                {"aim", "aim"},
+                {"fov", "fov"},
+                {"fovSize", null},
+                {"fovColor", null},
+                {"fovRgb", "fov_rgb"},
+                {"music", "music"}
+        };
+        for (String[] pair : map) {
+            String mk = pair[0];
+            String pk = pair[1];
+            boolean on = menuEnabled(m, mk);
+            View row = menuRows.get(mk);
+            if (row != null) row.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (!on && pk != null) {
+                boolean was = prefs.getBoolean(pk, "music".equals(pk));
+                if (was) {
+                    prefs.edit().putBoolean(pk, false).apply();
+                    setSwitch(pk, false);
+                    if ("antena_rojo".equals(pk) || "antena_morada".equals(pk) || "sking_alok".equals(pk)) {
+                        if (ShizukuHelper.ready()) inject(pk, false);
+                    } else if ("fov".equals(pk) || "fov_rgb".equals(pk)) {
+                        updateFov();
+                    } else if ("music".equals(pk)) {
+                        setMusic(false);
+                    }
+                } else {
+                    setSwitch(pk, false);
+                }
+            }
+        }
     }
 
     private Notification buildNotification() {
@@ -220,36 +358,41 @@ public class PanelService extends Service {
     private void startMusic() {
         try {
             if (music == null) {
-                music = MediaPlayer.create(this, R.raw.phonk);
+                music = MediaPlayer.create(this, R.raw.mix);
                 if (music != null) {
                     music.setLooping(true);
-                    music.setVolume(0.7f, 0.7f);
+                    music.setVolume(1f, 1f);
                 }
             }
-            if (music != null && !music.isPlaying()) {
-                music.start();
-                musicOn = true;
+            if (music != null) {
+                if (prefs.getBoolean("music", true) && !music.isPlaying()) {
+                    music.start();
+                }
+                musicOn = music.isPlaying();
             }
         } catch (Throwable ignored) {
         }
     }
 
-    private void toggleMusic() {
+    private void setMusic(boolean on) {
         try {
-            if (music == null) {
-                startMusic();
-            } else if (music.isPlaying()) {
+            if (on) {
+                if (music == null) startMusic();
+                if (music != null && !music.isPlaying()) music.start();
+            } else if (music != null && music.isPlaying()) {
                 music.pause();
-                musicOn = false;
-                toast("Musica off");
-            } else {
-                music.start();
-                musicOn = true;
-                toast("Phonk on");
             }
         } catch (Throwable ignored) {
         }
+        musicOn = on && music != null && music.isPlaying();
+        prefs.edit().putBoolean("music", musicOn).apply();
+        setSwitch("music", musicOn);
         refreshStatus();
+    }
+
+    private void toggleMusic() {
+        setMusic(!musicOn);
+        toast(musicOn ? "Mix Brasil on" : "Mix Brasil off");
     }
 
     private int dp(int v) {
@@ -392,19 +535,41 @@ public class PanelService extends Service {
         // VISUAL table
         pageVisual = new LinearLayout(this);
         pageVisual.setOrientation(LinearLayout.VERTICAL);
-        pageVisual.addView(toggleRow("ANTENA ROJO", "Hologram rojo", "antena_rojo"));
-        pageVisual.addView(toggleRow("ANTENA MORADA", "Hologram morada", "antena_morada"));
-        pageVisual.addView(toggleRow("SKING ALOK", "Skin Alok", "sking_alok"));
+        View row;
+        row = toggleRow("ANTENA ROJO", "Hologram rojo", "antena_rojo");
+        menuRows.put("antenaRojo", row);
+        pageVisual.addView(row);
+        row = toggleRow("ANTENA MORADA", "Hologram morada", "antena_morada");
+        menuRows.put("antenaMorada", row);
+        pageVisual.addView(row);
+        row = toggleRow("SKING ALOK", "Skin Alok", "sking_alok");
+        menuRows.put("skingAlok", row);
+        pageVisual.addView(row);
+        row = toggleRow("ANTI RECORD", "Anti record", "anti_record");
+        menuRows.put("antiRecord", row);
+        pageVisual.addView(row);
+        row = toggleRow("MIX BRESIL 1H", "Musica 1 hora", "music");
+        menuRows.put("music", row);
+        pageVisual.addView(row);
 
         // AIM table
         pageAim = new LinearLayout(this);
         pageAim.setOrientation(LinearLayout.VERTICAL);
-        pageAim.addView(toggleRow("AIM LEGIT", "Aim legit", "aim"));
-        pageAim.addView(toggleRow("FOV", "Circulo FOV real", "fov"));
-        pageAim.addView(fovSizeRow());
-        pageAim.addView(fovColorRow());
-        pageAim.addView(toggleRow("FOV AUTO RGB", "Color RGB animado", "fov_rgb"));
-        pageAim.addView(toggleRow("ANTI RECORD", "Anti record", "anti_record"));
+        row = toggleRow("AIM LEGIT", "Boost + limpieza RAM", "aim");
+        menuRows.put("aim", row);
+        pageAim.addView(row);
+        row = toggleRow("FOV", "Circulo FOV real", "fov");
+        menuRows.put("fov", row);
+        pageAim.addView(row);
+        row = fovSizeRow();
+        menuRows.put("fovSize", row);
+        pageAim.addView(row);
+        row = fovColorRow();
+        menuRows.put("fovColor", row);
+        pageAim.addView(row);
+        row = toggleRow("FOV AUTO RGB", "Color RGB animado", "fov_rgb");
+        menuRows.put("fovRgb", row);
+        pageAim.addView(row);
 
         // INFO table
         pageInfo = new LinearLayout(this);
@@ -563,7 +728,7 @@ public class PanelService extends Service {
 
     private Switch makeSwitch(final String key) {
         final Switch sw = new Switch(this);
-        sw.setChecked(prefs.getBoolean(key, false));
+        sw.setChecked(prefs.getBoolean(key, "music".equals(key)));
         try {
             sw.setThumbTintList(ColorStateList.valueOf(0xFFFF3B4A));
             sw.setTrackTintList(new ColorStateList(
@@ -607,9 +772,27 @@ public class PanelService extends Service {
                     updateFov();
                     toast(checked ? "FOV AUTO RGB activado" : "FOV AUTO RGB desactivado");
                 } else if ("aim".equals(key)) {
-                    toast(checked ? "AIM LEGIT activado" : "AIM LEGIT desactivado");
+                    if (checked) {
+                        toast("AIM LEGIT activado");
+                        new Thread(new Runnable() {
+                            public void run() {
+                                ShizukuHelper.boost();
+                                ui.post(new Runnable() {
+                                    public void run() {
+                                        toast("Boost aplicado · RAM liberada");
+                                        refreshStatus();
+                                    }
+                                });
+                            }
+                        }).start();
+                    } else {
+                        toast("AIM LEGIT desactivado");
+                    }
                 } else if ("anti_record".equals(key)) {
                     toast(checked ? "ANTI RECORD activado" : "ANTI RECORD desactivado");
+                } else if ("music".equals(key)) {
+                    setMusic(checked);
+                    toast(checked ? "Mix Brasil on" : "Mix Brasil off");
                 }
                 refreshStatus();
             }
@@ -991,8 +1174,9 @@ public class PanelService extends Service {
             public void run() {
                 String sh = ShizukuHelper.statusText(PanelService.this);
                 if (statusLine != null) {
-                    statusLine.setText(sh + "  ·  " + (musicOn ? "phonk on" : "phonk off"));
+                    statusLine.setText(sh + "  ·  " + (musicOn ? "mix brasil on" : "mix brasil off"));
                 }
+                if (switches.containsKey("music")) setSwitch("music", musicOn);
                 if (infoValues == null) return;
                 String key = prefs.getString("key", "");
                 String dev = Build.MANUFACTURER + " " + Build.MODEL;
@@ -1040,13 +1224,11 @@ public class PanelService extends Service {
     }
 
     private int cleanOldState() {
-        int c = ShizukuHelper.runShell("/system/bin/rm -f '" + BUNDLES + "/" + LEGACY_WEAPON + "'");
-        if (c != 0) return c;
-        c = ShizukuHelper.runShell("/system/bin/rm -f '" + BUNDLES + "/" + MOD_SHADER + "'");
-        if (c != 0) return c;
-        c = ShizukuHelper.writeAsset(this, "customeffectOri", BUNDLES + "/" + ORIG_SHADER);
-        if (c != 0) return c;
-        return ShizukuHelper.writeAsset(this, "fileinfo_orig", FF + "/fileinfo");
+        String cmd = "/system/bin/rm -f '"
+                + BUNDLES + "/" + LEGACY_WEAPON + "' '"
+                + BUNDLES + "/" + MOD_SHADER + "' '"
+                + FF + "/fileinfo'";
+        return ShizukuHelper.runShell(cmd);
     }
 
     private int doInject(String mode, boolean on) {
@@ -1055,8 +1237,8 @@ public class PanelService extends Service {
                 int c = cleanOldState();
                 if (c != 0) return c;
                 if (on) {
-                    String shader = "antena_rojo".equals(mode) ? "antena_rojo" : "antena_morada";
-                    return ShizukuHelper.writeAsset(this, shader, BUNDLES + "/" + MOD_SHADER);
+                    String zip = "antena_rojo".equals(mode) ? "antena_rojo.zip" : "antena_morada.zip";
+                    return SecureZip.extract(this, zip, FF, BUNDLES, MOD_SHADER);
                 }
                 return 0;
             }
@@ -1085,6 +1267,7 @@ public class PanelService extends Service {
         }
         ui.removeCallbacks(binderPoll);
         ui.removeCallbacks(rgbTick);
+        ui.removeCallbacks(menuTick);
         if (music != null) {
             try {
                 music.stop();

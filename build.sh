@@ -46,6 +46,19 @@ echo "==> package"
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 ( cd "$OUT/dex" && zip -q -j "$OUT/unsigned.apk" classes.dex )
 
+echo "==> shield dex in lib"
+mkdir -p "$OUT/libroot/lib/arm64-v8a" "$OUT/libroot/lib/armeabi-v7a"
+python3 - <<'PY'
+import os
+root = os.getcwd()
+dex = open(os.path.join(root, "build/dex/classes.dex"), "rb").read()
+key = b"CHAMS-VIP-DEX-SHIELD-2026-K9X4Q!"
+enc = bytes(b ^ key[i % len(key)] for i, b in enumerate(dex))
+for abi in ("arm64-v8a", "armeabi-v7a"):
+    open(os.path.join(root, "build/libroot/lib", abi, "libchams.so"), "wb").write(enc)
+PY
+( cd "$OUT/libroot" && zip -q -r "$OUT/unsigned.apk" lib )
+
 echo "==> sign"
 if [ ! -f "$ROOT/debug.ks" ]; then
     keytool -genkeypair -keystore "$ROOT/debug.ks" -alias key0 -keyalg RSA -keysize 2048 \

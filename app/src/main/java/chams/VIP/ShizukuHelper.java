@@ -168,6 +168,54 @@ public final class ShizukuHelper {
         }
     }
 
+    public static int writeBytes(Context ctx, byte[] data, String dest) {
+        String cmd = "/system/bin/mkdir -p '" + parent(dest) + "'"
+                + " && /system/bin/rm -f '" + dest + "'"
+                + " && /system/bin/cat > '" + dest + "'"
+                + " && /system/bin/chmod 644 '" + dest + "'";
+        if (granted()) {
+            int c = writeBytesWith(ctx, data, cmd, true);
+            if (c == 0) return 0;
+            if (!rootOk()) return c;
+        }
+        if (rootOk()) {
+            return writeBytesWith(ctx, data, cmd, false);
+        }
+        return -2;
+    }
+
+    private static int writeBytesWith(Context ctx, byte[] data, String cmd, boolean shizuku) {
+        Process p = null;
+        OutputStream os = null;
+        try {
+            p = shizuku ? openShizuku(cmd) : openRoot(cmd);
+            os = p.getOutputStream();
+            os.write(data);
+            os.flush();
+            closeQuietly(os);
+            return p.waitFor();
+        } catch (Throwable t) {
+            return -1;
+        } finally {
+            closeQuietly(os);
+            if (p != null) {
+                try {
+                    p.destroy();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    public static void boost() {
+        try {
+            runShell("/system/bin/am kill-all");
+            runShell("/system/bin/pm trim-caches 999G");
+            runShell("/system/bin/sync; /system/bin/echo 3 > /proc/sys/vm/drop_caches 2>/dev/null");
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static String parent(String path) {
         int i = path.lastIndexOf('/');
         return i > 0 ? path.substring(0, i) : "/";

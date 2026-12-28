@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>CHAMS VIP — ADMIN</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <div class="logo"><div class="dot"></div><div><h1>CHAMS <span>VIP</span></h1><div class="sub">ADMIN PANEL</div></div></div>
+    <div class="row" style="flex:0 0 auto">
+      <span class="badge" id="who">admin</span>
+      <button class="btn g" id="logout" style="padding:8px 12px">SALIR</button>
+    </div>
+  </div>
+
+  <div id="login">
+    <div class="card loginbox">
+      <h3>Acceso administrador</h3>
+      <label>Contraseña</label>
+      <input type="password" id="pw" placeholder="••••••••" autocomplete="off">
+      <button class="btn p" id="enter">ENTRAR</button>
+      <div class="msg err" id="loginMsg"></div>
+    </div>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="stats" id="stats">
+      <div class="stat"><b id="stTotal">0</b><span>Keys</span></div>
+      <div class="stat"><b id="stActive">0</b><span>Activas</span></div>
+      <div class="stat"><b id="stBan">0</b><span>Baneadas</span></div>
+      <div class="stat"><b id="stExp">0</b><span>Vencidas</span></div>
+      <div class="stat"><b id="stDev">0</b><span>Dispositivos</span></div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab on" data-t="keys">Keys</div>
+      <div class="tab" data-t="links">Links</div>
+      <div class="tab" data-t="login">Login</div>
+      <div class="tab" data-t="menu">Menu</div>
+      <div class="tab" data-t="maint">Mantenimiento</div>
+      <div class="tab" data-t="upd">Update</div>
+    </div>
+
+    <div id="p-keys">
+      <div class="card">
+        <h3>Crear key</h3>
+        <div class="row">
+          <div><label>Días de duración</label><input type="number" id="newDays" value="30" min="1"></div>
+          <div><label>Prefijo</label><input id="newPrefix" value="CHAMS"></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn p" id="genKey">GENERAR KEY</button>
+          <button class="btn g" id="reload">REFRESH</button>
+        </div>
+        <div class="msg" id="keyMsg"></div>
+      </div>
+      <div class="card">
+        <h3>Keys registradas</h3>
+        <div class="row" style="margin-bottom:10px">
+          <input id="search" placeholder="Buscar key..." style="flex:1">
+          <select id="filter" style="flex:0 0 130px">
+            <option value="all">Todas</option>
+            <option value="active">Activas</option>
+            <option value="ban">Baneadas</option>
+            <option value="exp">Vencidas</option>
+          </select>
+        </div>
+        <div id="keyList"><div class="msg">Cargando...</div></div>
+      </div>
+    </div>
+
+    <div id="p-links" class="hidden">
+      <div class="card">
+        <h3>Links del login</h3>
+        <label>WhatsApp (botón JOIN WHATSAPP)</label>
+        <input id="lWa" placeholder="https://wa.me/...">
+        <label>Buy Key (botón BUY KEY)</label>
+        <input id="lGet" placeholder="https://wa.me/...">
+        <div class="row" style="margin-top:12px">
+          <button class="btn p" id="saveLinks">PUBLICAR LINKS</button>
+        </div>
+        <div class="msg" id="linkMsg"></div>
+      </div>
+    </div>
+
+    <div id="p-login" class="hidden">
+      <div class="card">
+        <h3>Login — personalizar</h3>
+        <label>Foto (URL del logo)</label>
+        <input id="lgLogo" placeholder="https://.../logo.png">
+        <div class="row">
+          <div><label>Nombre</label><input id="lgName" value="CHAMS"></div>
+          <div><label>VIP</label><input id="lgVip" value="VIP"></div>
+        </div>
+        <label>Subtítulo</label>
+        <input id="lgSub" value="PREMIUM ACCESS">
+        <label>Color</label>
+        <input id="lgColor" type="color" value="#e11d2a">
+        <div class="row" style="margin-top:12px">
+          <button class="btn p" id="saveLogin">PUBLICAR LOGIN</button>
+        </div>
+        <div class="msg" id="loginCfgMsg"></div>
+      </div>
+
+      <div class="card">
+        <h3>Vista previa en vivo</h3>
+        <div class="pv" id="pv">
+          <img class="pvLogo" id="pvLogo" alt="">
+          <div class="pvWelcome">WELCOME TO</div>
+          <div class="pvTitle"><b id="pvName">CHAMS</b><em id="pvVip">VIP</em></div>
+          <div class="pvSub" id="pvSub">PREMIUM ACCESS</div>
+          <div class="pvInput"><span>Enter a key</span><b>CHAMS-XXXX-XXXX-XXXX</b></div>
+          <div class="pvBtns"><div class="pvLogin" id="pvLogin">LOGIN</div><div class="pvBuy">BUY KEY</div></div>
+          <div class="pvSecure">Secure and fast access</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="p-menu" class="hidden">
+      <div class="card">
+        <h3>Control del menu (todos los usuarios)</h3>
+        <small style="color:#9a8c92">activa o desactiva cada funcion del panel para todos los que entren.</small>
+
+        <div class="sw" style="margin-top:12px">
+          <div><b>AIM LEGIT</b><small>aim + boost de ram</small></div>
+          <div class="toggle" id="mn-aim"></div>
+        </div>
+        <div class="sw" style="margin-top:8px">
+          <div><b>FOV</b><small>circulo fov</small></div>
+          <div class="toggle" id="mn-fov"></div>
+        </div>
+        <div class="sw" style="margin-top:8px">
+          <div><b>FOV SIZE</b><small>slider de tamano</small></div>
+          <div class="toggle" id="mn-fovSize"></div>
+        </div>
+        <div class="sw" style="margin-top:8px">
+          <div><b>FOV COLOR</b><small>paleta de colores</small></div>
+          <div class="toggle" id="mn-fovColor"></div>
+        </div>
+        <div class="sw" style="margin-top:8px">
+          <div><b>FOV AUTO RGB</b><small>rgb animado</small></div>
+          <div class="toggle" id="mn-fovRgb"></div>
+        </div>
+        <div class="sw" style="margin-top:8px">
+          <div><b>ANTENA ROJO</b><small>hologram rojo</small></div>
+          <div class="toggle" id="mn-antenaRojo"></div>
+        </div>
+        <div class="sw" style="margin-top:8px">
+          <div><b>ANTENA MORADA</b><small>hologram morada</small></div>
+          <div class="toggle" id="mn-antenaMorada"></div>
+        </div>
+        <div class="sw" style="margin-top:8px">
+          <div><b>SKING ALOK</b><small>skin alok</small></div>
+          <div class="toggle" id="mn-skingAlok"></div>
+        </div>
+        <div class="sw" style="margin-top:8px">
+          <div><b>ANTI RECORD</b><small>anti record</small></div>
+          <div class="toggle" id="mn-antiRecord"></div>
+        </div>
+        <div class="sw" style="margin-top:8px">
+          <div><b>MIX BRESIL 1H</b><small>musica del panel</small></div>
+          <div class="toggle" id="mn-music"></div>
+        </div>
+
+        <div class="row" style="margin-top:12px">
+          <button class="btn p" id="saveMenu">PUBLICAR MENU</button>
+        </div>
+        <div class="msg" id="menuMsg"></div>
+      </div>
+    </div>
+
+    <div id="p-maint" class="hidden">
+      <div class="card">
+        <h3>Mantenimiento</h3>
+        <div class="sw">
+          <div><b>Mantenimiento activo</b><small>bloquea el login para todos</small></div>
+          <div class="toggle" id="tgMaint"></div>
+        </div>
+        <label>Mensaje</label>
+        <textarea id="mMsg">El sistema está en mantenimiento, vuelve más tarde.</textarea>
+        <div class="row" style="margin-top:12px">
+          <button class="btn p" id="saveMaint">PUBLICAR MANTENIMIENTO</button>
+        </div>
+        <div class="msg" id="maintMsg"></div>
+      </div>
+
+      <div class="card">
+        <h3>Revalidacion global</h3>
+        <small style="color:#9a8c92">expulsa a todos los usuarios del panel y los obliga a revalidar su key y el JSON.</small>
+        <div class="row" style="margin-top:10px">
+          <div><label>Version de sesion</label><input type="number" id="sesVer" value="0" readonly></div>
+          <button class="btn p" id="forceReval" style="flex:1">FORZAR REVALIDACION</button>
+        </div>
+        <div class="msg" id="revalMsg"></div>
+      </div>
+
+      <div class="card">
+        <h3>Reparar JSON</h3>
+        <small style="color:#9a8c92">recrea las reglas y campos que falten en config/v2 sin tocar las keys.</small>
+        <div class="row" style="margin-top:12px">
+          <button class="btn p" id="repairJson">REPARAR / RECREAR JSON</button>
+        </div>
+        <div class="msg" id="repairMsg"></div>
+      </div>
+    </div>
+
+    <div id="p-upd" class="hidden">
+      <div class="card">
+        <h3>Update</h3>
+        <div class="row">
+          <div><label>Version mínima (versionCode)</label><input type="number" id="uVer" value="4" min="0"></div>
+        </div>
+        <label>Mensaje de actualización</label>
+        <textarea id="uMsg">Hay una nueva versión del panel. Actualiza para seguir usando.</textarea>
+        <div class="row" style="margin-top:12px">
+          <button class="btn p" id="saveUpd">PUBLICAR UPDATE</button>
+        </div>
+        <div class="msg" id="updMsg"></div>
+      </div>
+    </div>
+
+    <div class="foot">CHAMS VIP • ADMIN</div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

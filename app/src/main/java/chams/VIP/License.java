@@ -76,6 +76,10 @@ public final class License {
         new Thread(new Runnable() {
             public void run() {
                 try {
+                    if (ChamsApp.isVpnActive(app)) {
+                        cb.onResult(false, "Desactiva la VPN para usar CHAMS VIP", 0);
+                        return;
+                    }
                     String raw = request("GET", "codigos/" + key, null);
                     if (raw == null) {
                         cb.onResult(false, "Error de conexion", 0);
@@ -108,6 +112,8 @@ public final class License {
                             cb.onResult(false, m, 0);
                             return;
                         }
+                        app.getSharedPreferences("chams", 0).edit()
+                                .putInt("sesionVersion", cfg.optInt("sesionVersion", 0)).apply();
                     }
                     cb.onResult(true, "ok", expires);
                 } catch (Throwable t) {
