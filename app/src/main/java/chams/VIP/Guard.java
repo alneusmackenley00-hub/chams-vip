@@ -1,0 +1,130 @@
+package chams.VIP;
+
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
+import java.security.MessageDigest;
+import java.util.Collections;
+import java.util.Enumeration;
+
+public class Guard {
+    public static boolean check(Context ctx) {
+        try {
+            return integrity(ctx) && !fridaDetected();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean integrity(Context ctx) {
+        try {
+            String cert = ChamsApp.s(0);
+            if (cert == null) return false;
+            PackageManager pm = ctx.getPackageManager();
+            PackageInfo pi = pm.getPackageInfo(ctx.getPackageName(), PackageManager.GET_SIGNATURES);
+            Signature[] sigs = pi.signatures;
+            if (sigs == null || sigs.length == 0) return false;
+            for (Signature s : sigs) {
+                if (cert.equalsIgnoreCase(sha256(s.toByteArray()))) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static byte[] readAll(InputStream in) throws Exception {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        in.close();
+        return bos.toByteArray();
+    }
+
+    private static String sha256(byte[] data) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] d = md.digest(data);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : d) sb.append(String.format("%02x", b & 0xFF));
+        return sb.toString();
+    }
+
+    private static boolean fridaDetected() {
+        try {
+            File maps = new File("/proc/self/maps");
+            if (maps.exists()) {
+                String s = new String(readAll(new FileInputStream(maps))).toLowerCase();
+                if (s.contains("frida") || s.contains("gum-js-loop") || s.contains("linjector")
+                        || s.contains("libgadget") || s.contains("re.frida.server")) {
+                    return true;
+                }
+            }
+            File tasks = new File("/proc/self/task");
+            File[] list = tasks.listFiles();
+            if (list != null) {
+                for (File t : list) {
+                    File comm = new File(t, "comm");
+                    if (comm.exists()) {
+                        String c = new String(readAll(new FileInputStream(comm))).trim();
+                        if (c.contains("frida") || c.contains("gum-js-loop")) return true;
+                    }
+                }
+            }
+            int[] ports = {27042, 27043};
+            for (int port : ports) {
+                Socket sock = new Socket();
+                try {
+                    sock.connect(new InetSocketAddress("127.0.0.1", port), 40);
+                    sock.close();
+                    return true;
+                } catch (Throwable ignored) {
+                    try {
+                        sock.close();
+                    } catch (Throwable ignored2) {
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    public static boolean isVpnActive(Context ctx) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm != null) {
+                Network active = cm.getActiveNetwork();
+                if (active != null) {
+                    NetworkCapabilities nc = cm.getNetworkCapabilities(active);
+                    if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true;
+                }
+                NetworkInfo ni = cm.getActiveNetworkInfo();
+                if (ni != null && ni.getType() == ConnectivityManager.TYPE_VPN) return true;
+            }
+            Enumeration<NetworkInterface> ifs = NetworkInterface.getNetworkInterfaces();
+            if (ifs != null) {
+                for (NetworkInterface ni : Collections.list(ifs)) {
+                    String name = ni.getName().toLowerCase();
+                    if (name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("wg") || name.contains("vpn")) {
+                        if (ni.isUp()) return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+}

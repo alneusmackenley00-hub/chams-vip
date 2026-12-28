@@ -37,10 +37,33 @@ javac -nowarn -encoding UTF-8 -source 8 -target 8 \
     -classpath "$SDK_JAR:$ROOT/libs/classes.jar:$ROOT/libs/provider.jar" \
     -d "$OUT/classes" @"$OUT/sources.txt"
 
-echo "==> d8"
-find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
-"$D8" --min-api 24 --lib "$SDK_JAR" --output "$OUT/dex" \
-    "$ROOT/libs/classes.jar" "$ROOT/libs/provider.jar" @"$OUT/classes.txt" 2>&1 | tail -3
+echo "==> d8 split (stub classes.dex + packed core dex)"
+rm -rf "$OUT/dex" "$OUT/dex_real" "$OUT/stubcls" "$OUT/realcls"
+mkdir -p "$OUT/dex" "$OUT/dex_real" "$OUT/stubcls" "$OUT/realcls"
+python3 - <<'PY'
+import os, shutil
+cls = "build/classes"
+stub = "build/stubcls"
+real = "build/realcls"
+for root, _, files in os.walk(cls):
+    for f in files:
+        if not f.endswith(".class"):
+            continue
+        src = os.path.join(root, f)
+        rel = os.path.relpath(src, cls)
+        top = rel.split(os.sep)
+        is_stub = len(top) == 3 and top[0] == "chams" and top[1] == "VIP" and (
+            top[2] == "ChamsApp.class" or top[2].startswith("ChamsApp$"))
+        base = stub if is_stub else real
+        d = os.path.join(base, os.path.dirname(rel))
+        os.makedirs(d, exist_ok=True)
+        shutil.copyfile(src, os.path.join(base, rel))
+PY
+find "$OUT/stubcls" -name '*.class' > "$OUT/stub_classes.txt"
+"$D8" --min-api 24 --lib "$SDK_JAR" --output "$OUT/dex" @"$OUT/stub_classes.txt" 2>&1 | tail -3
+find "$OUT/realcls" -name '*.class' > "$OUT/real_classes.txt"
+"$D8" --min-api 24 --lib "$SDK_JAR" --output "$OUT/dex_real" \
+    "$ROOT/libs/classes.jar" "$ROOT/libs/provider.jar" @"$OUT/real_classes.txt" 2>&1 | tail -3
 
 echo "==> package"
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
@@ -55,7 +78,7 @@ python3 native/gen.py
     -o "$OUT/libroot/lib/arm64-v8a/libchams.so" native/shield.c
 python3 - <<'PY'
 import os, struct
-dex = open("build/dex/classes.dex", "rb").read()
+dex = open("build/dex_real/classes.dex", "rb").read()
 MASK = (1 << 64) - 1
 st = 0x7d3a91c4e2b85f61 ^ 0x1f4c8a2d9e6037b5
 def nxt(x):

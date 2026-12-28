@@ -132,7 +132,7 @@ static void get_str(int id, char *out) {
 static void **jtbl(void *env) { return *(void ***)env; }
 
 __attribute__((visibility("default")))
-void *Java_chams_VIP_Native_str(void *env, void *cls, jint id) {
+void *Java_chams_VIP_ChamsApp_s(void *env, void *cls, jint id) {
     (void)cls;
     char buf[128];
     if (id < 0 || id > 2) return 0;
@@ -142,24 +142,24 @@ void *Java_chams_VIP_Native_str(void *env, void *cls, jint id) {
     return NewStringUTF(env, buf);
 }
 
+/* decrypts the packed dex out of the lib (placed before the footer) */
 __attribute__((visibility("default")))
-jboolean Java_chams_VIP_Native_dexOk(void *env, void *cls, jbyte *darr, jbyte *larr) {
+void *Java_chams_VIP_ChamsApp_realDex(void *env, void *cls, jbyte *larr) {
     (void)cls;
     void **t = jtbl(env);
     jint (*GetArrayLength)(void *, void *) = (jint (*)(void *, void *))t[171];
     jbyte *(*GetByteArrayElements)(void *, void *, jboolean *) = (jbyte *(*)(void *, void *, jboolean *))t[184];
     void (*ReleaseByteArrayElements)(void *, void *, jbyte *, jint) = (void (*)(void *, void *, jbyte *, jint))t[192];
+    void *(*NewByteArray)(void *, jint) = (void *(*)(void *, jint))t[176];
+    void (*SetByteArrayRegion)(void *, void *, jint, jint, jbyte *) = (void (*)(void *, void *, jint, jint, jbyte *))t[208];
 
-    if (!darr || !larr) return 0;
-    jint dlen = GetArrayLength(env, darr);
+    if (!larr) return 0;
     jint llen = GetArrayLength(env, larr);
-    if (dlen <= 0 || llen <= 24) return 0;
+    if (llen <= 24) return 0;
     u8 *lib = (u8 *)GetByteArrayElements(env, larr, 0);
     if (!lib) return 0;
-    u8 *dex = (u8 *)GetByteArrayElements(env, darr, 0);
-    if (!dex) { ReleaseByteArrayElements(env, larr, (jbyte *)lib, 2); return 0; }
 
-    jboolean ok = 0;
+    void *out = 0;
     static const char magic[16] = "CHAMS_SHIELD_V24";
     int i, m = 1;
     for (i = 0; i < 16; i++) {
@@ -168,19 +168,20 @@ jboolean Java_chams_VIP_Native_dexOk(void *env, void *cls, jbyte *darr, jbyte *l
     if (m) {
         u64 encLen = 0;
         for (i = 0; i < 8; i++) encLen |= ((u64)lib[llen - 24 + i]) << (i * 8);
-        if (encLen > 0 && encLen <= (u64)(llen - 24) && encLen <= 8ULL * 1024 * 1024) {
+        if (encLen > 112 && encLen <= (u64)(llen - 24) && encLen <= 8ULL * 1024 * 1024) {
             static u8 work[8 * 1024 * 1024];
             u8 *enc = lib + llen - 24 - (u32)encLen;
             memcpy(work, enc, (u32)encLen);
             unshield(work, (u32)encLen);
-            u8 h1[32], h2[32];
-            sha256((const u8 *)dex, (u32)dlen, h1);
-            sha256(work, (u32)encLen, h2);
-            ok = 1;
-            for (i = 0; i < 32; i++) if (h1[i] != h2[i]) { ok = 0; break; }
+            if (work[0] == 'd' && work[1] == 'e' && work[2] == 'x' && work[3] == '\n') {
+                void *arr = NewByteArray(env, (jint)encLen);
+                if (arr) {
+                    SetByteArrayRegion(env, arr, 0, (jint)encLen, (jbyte *)work);
+                    out = arr;
+                }
+            }
         }
     }
-    ReleaseByteArrayElements(env, darr, (jbyte *)dex, 2);
     ReleaseByteArrayElements(env, larr, (jbyte *)lib, 2);
-    return ok;
+    return out;
 }

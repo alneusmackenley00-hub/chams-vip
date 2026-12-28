@@ -5,40 +5,85 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
-import android.net.NetworkInfo;
+import android.os.Build;
+import android.os.Process;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.net.InetSocketAddress;
-import java.net.NetworkInterface;
-import java.net.Socket;
+import java.lang.reflect.Array;
+import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
 import java.security.MessageDigest;
-import java.util.Collections;
-import java.util.Enumeration;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 public class ChamsApp extends Application {
+    static {
+        System.loadLibrary("chams");
+    }
+
+    public static native String s(int id);
+
+    public static native byte[] realDex(byte[] lib);
+
     @Override
-    public void onCreate() {
-        super.onCreate();
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
         boolean ok = false;
         try {
-            ok = integrityOk(this, Native.str(0)) && !fridaDetected();
+            String cert = s(0);
+            if (certOk(base, cert)) {
+                byte[] lib = readLib(base);
+                if (lib != null) {
+                    byte[] dex = realDex(lib);
+                    if (dex != null && dex.length > 112) {
+                        ClassLoader baseCl = base.getClassLoader();
+                        ClassLoader cl = buildLoader(base, dex);
+                        boolean injected = false;
+                        try {
+                            injectDex(baseCl, cl);
+                            injected = true;
+                        } catch (Throwable ignored) {
+                        }
+                        boolean attached = false;
+                        try {
+                            attachLoadedApk(cl);
+                            attached = true;
+                        } catch (Throwable ignored) {
+                        }
+                        ClassLoader found = null;
+                        if (injected) {
+                            try {
+                                Class.forName("chams.VIP.Guard", false, baseCl);
+                                found = baseCl;
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        if (found == null) {
+                            try {
+                                cl.loadClass("chams.VIP.Guard");
+                                found = cl;
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        if (found != null && ((found == baseCl && injected) || attached)) {
+                            Class<?> guard = Class.forName("chams.VIP.Guard", true, found);
+                            Object res = guard.getMethod("check", Context.class).invoke(null, new Object[]{this});
+                            ok = Boolean.TRUE.equals(res);
+                        }
+                    }
+                }
+            }
         } catch (Throwable ignored) {
         }
         if (!ok) {
-            android.os.Process.killProcess(android.os.Process.myPid());
+            Process.killProcess(Process.myPid());
             System.exit(0);
         }
     }
 
-    private static byte[] readAll(InputStream in) throws Exception {
+    private static byte[] readStream(InputStream in) throws Exception {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         byte[] buf = new byte[65536];
         int n;
@@ -47,113 +92,137 @@ public class ChamsApp extends Application {
         return bos.toByteArray();
     }
 
-    private static String sha256(byte[] data) throws Exception {
+    private static byte[] readLib(Context ctx) throws Exception {
+        File f = new File(ctx.getApplicationInfo().nativeLibraryDir, "libchams.so");
+        if (!f.exists()) return null;
+        return readStream(new FileInputStream(f));
+    }
+
+    private static boolean certOk(Context ctx, String cert) throws Exception {
+        if (cert == null) return false;
+        PackageManager pm = ctx.getPackageManager();
+        PackageInfo pi = pm.getPackageInfo(ctx.getPackageName(), PackageManager.GET_SIGNATURES);
+        Signature[] sigs = pi.signatures;
+        if (sigs == null || sigs.length == 0) return false;
         MessageDigest md = MessageDigest.getInstance("SHA-256");
-        byte[] d = md.digest(data);
-        StringBuilder sb = new StringBuilder();
-        for (byte b : d) sb.append(String.format("%02x", b & 0xFF));
-        return sb.toString();
+        for (Signature sig : sigs) {
+            byte[] d = md.digest(sig.toByteArray());
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(String.format("%02x", b & 0xff));
+            if (sb.toString().equalsIgnoreCase(cert)) return true;
+        }
+        return false;
     }
 
-    private static boolean integrityOk(Context ctx, String certSha) {
+    private static ClassLoader buildLoader(Context ctx, byte[] dex) throws Exception {
+        ClassLoader parent = ctx.getClassLoader();
+        Throwable first = null;
         try {
-            PackageManager pm = ctx.getPackageManager();
-            PackageInfo pi = pm.getPackageInfo(ctx.getPackageName(), PackageManager.GET_SIGNATURES);
-            Signature[] sigs = pi.signatures;
-            if (sigs == null || sigs.length == 0) return false;
-            boolean certOk = false;
-            for (Signature s : sigs) {
-                if (certSha != null && certSha.equalsIgnoreCase(sha256(s.toByteArray()))) certOk = true;
-            }
-            if (!certOk) return false;
-
-            ZipFile zip = new ZipFile(ctx.getApplicationInfo().sourceDir);
-            ZipEntry dexEntry = zip.getEntry("classes.dex");
-            if (dexEntry == null) {
-                zip.close();
-                return false;
-            }
-            byte[] dex = readAll(zip.getInputStream(dexEntry));
-            byte[] lib = null;
-            ZipEntry libEntry = zip.getEntry("lib/arm64-v8a/libchams.so");
-            if (libEntry != null) {
-                lib = readAll(zip.getInputStream(libEntry));
-            }
-            zip.close();
-            if (lib == null) {
-                File f = new File(ctx.getApplicationInfo().nativeLibraryDir, "libchams.so");
-                if (f.exists()) lib = readAll(new FileInputStream(f));
-            }
-            if (lib == null) return false;
-            return Native.dexOk(dex, lib);
+            File dir = ctx.getCodeCacheDir();
+            File out = new File(dir, "chams-core.dex");
+            FileOutputStream fos = new FileOutputStream(out);
+            fos.write(dex);
+            fos.close();
+            return (ClassLoader) Class.forName("dalvik.system.DexClassLoader")
+                    .getConstructor(String.class, String.class, String.class, ClassLoader.class)
+                    .newInstance(out.getAbsolutePath(), dir.getAbsolutePath(), null, parent);
         } catch (Throwable t) {
-            return false;
+            first = t;
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            ByteBuffer buf = ByteBuffer.allocateDirect(dex.length);
+            buf.put(dex);
+            buf.position(0);
+            return (ClassLoader) Class.forName("dalvik.system.InMemoryDexClassLoader")
+                    .getConstructor(ByteBuffer.class, ClassLoader.class)
+                    .newInstance(buf, parent);
+        }
+        if (first instanceof Exception) throw (Exception) first;
+        throw new IllegalStateException("loader");
+    }
+
+    private static Field findField(Class<?> cls, String name) throws Exception {
+        while (cls != null) {
+            try {
+                Field f = cls.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (NoSuchFieldException e) {
+                cls = cls.getSuperclass();
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    private static Object getPathList(ClassLoader loader) throws Exception {
+        try {
+            return findField(loader.getClass(), "pathList").get(loader);
+        } catch (NoSuchFieldException e) {
+            Class<?> c = loader.getClass();
+            while (c != null) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (!f.getType().isPrimitive() && f.getType().getName().startsWith("dalvik.system.DexPathList")) {
+                        f.setAccessible(true);
+                        return f.get(loader);
+                    }
+                }
+                c = c.getSuperclass();
+            }
+            throw e;
         }
     }
 
-    private static boolean fridaDetected() {
+    private static Object[] getElements(Object pathList) throws Exception {
         try {
-            File maps = new File("/proc/self/maps");
-            if (maps.exists()) {
-                String s = new String(readAll(new FileInputStream(maps))).toLowerCase();
-                if (s.contains("frida") || s.contains("gum-js-loop") || s.contains("linjector")
-                        || s.contains("libgadget") || s.contains("re.frida.server")) {
-                    return true;
-                }
-            }
-            File tasks = new File("/proc/self/task");
-            File[] list = tasks.listFiles();
-            if (list != null) {
-                for (File t : list) {
-                    File comm = new File(t, "comm");
-                    if (comm.exists()) {
-                        String c = new String(readAll(new FileInputStream(comm))).trim();
-                        if (c.contains("frida") || c.contains("gum-js-loop")) return true;
+            Field f = findField(pathList.getClass(), "dexElements");
+            return (Object[]) f.get(pathList);
+        } catch (NoSuchFieldException e) {
+            Class<?> c = pathList.getClass();
+            while (c != null) {
+                for (Field f : c.getDeclaredFields()) {
+                    Class<?> t = f.getType();
+                    if (t.isArray() && !t.getComponentType().isPrimitive()) {
+                        String n = t.getComponentType().getName();
+                        if (n.contains("DexPathList$Element") || n.contains("Element")) {
+                            f.setAccessible(true);
+                            return (Object[]) f.get(pathList);
+                        }
                     }
                 }
+                c = c.getSuperclass();
             }
-            int[] ports = {27042, 27043};
-            for (int port : ports) {
-                Socket sock = new Socket();
-                try {
-                    sock.connect(new InetSocketAddress("127.0.0.1", port), 40);
-                    sock.close();
-                    return true;
-                } catch (Throwable ignored) {
-                    try {
-                        sock.close();
-                    } catch (Throwable ignored2) {
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
+            throw e;
         }
-        return false;
     }
 
-    public static boolean isVpnActive(Context ctx) {
+    private static void injectDex(ClassLoader base, ClassLoader dexLoader) throws Exception {
+        Object basePathList = getPathList(base);
+        Object dexPathList = getPathList(dexLoader);
+        Object[] baseElements = getElements(basePathList);
+        Object[] dexElements = getElements(dexPathList);
+        if (baseElements == null || dexElements == null || dexElements.length == 0) {
+            throw new IllegalStateException("empty");
+        }
+        Object[] combined = (Object[]) Array.newInstance(
+                baseElements.getClass().getComponentType(), baseElements.length + dexElements.length);
+        System.arraycopy(baseElements, 0, combined, 0, baseElements.length);
+        System.arraycopy(dexElements, 0, combined, baseElements.length, dexElements.length);
+        Field f = findField(basePathList.getClass(), "dexElements");
+        f.set(basePathList, combined);
+    }
+
+    private static void attachLoadedApk(ClassLoader cl) throws Exception {
+        Class<?> at = Class.forName("android.app.ActivityThread");
+        Object thread = at.getMethod("currentActivityThread").invoke(null);
+        if (thread == null) throw new IllegalStateException("thread");
+        Object bound = findField(thread.getClass(), "mBoundApplication").get(thread);
+        if (bound == null) throw new IllegalStateException("bound");
+        Object info = findField(bound.getClass(), "info").get(bound);
+        if (info == null) throw new IllegalStateException("info");
+        findField(info.getClass(), "mClassLoader").set(info, cl);
         try {
-            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-            if (cm != null) {
-                Network active = cm.getActiveNetwork();
-                if (active != null) {
-                    NetworkCapabilities nc = cm.getNetworkCapabilities(active);
-                    if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true;
-                }
-                NetworkInfo ni = cm.getActiveNetworkInfo();
-                if (ni != null && ni.getType() == ConnectivityManager.TYPE_VPN) return true;
-            }
-            Enumeration<NetworkInterface> ifs = NetworkInterface.getNetworkInterfaces();
-            if (ifs != null) {
-                for (NetworkInterface ni : Collections.list(ifs)) {
-                    String name = ni.getName().toLowerCase();
-                    if (name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("wg") || name.contains("vpn")) {
-                        if (ni.isUp()) return true;
-                    }
-                }
-            }
+            findField(info.getClass(), "mDefaultClassLoader").set(info, cl);
         } catch (Throwable ignored) {
         }
-        return false;
     }
 }

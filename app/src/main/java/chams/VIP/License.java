@@ -13,7 +13,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 public final class License {
-    public static final String DB = Native.str(2);
+    public static final String DB = ChamsApp.s(2);
 
     public interface Callback {
         void onResult(boolean ok, String message, long expiresAt);
@@ -76,7 +76,7 @@ public final class License {
         new Thread(new Runnable() {
             public void run() {
                 try {
-                    if (ChamsApp.isVpnActive(app)) {
+                    if (Guard.isVpnActive(app)) {
                         cb.onResult(false, "Desactiva la VPN para usar CHAMS VIP", 0);
                         return;
                     }
