@@ -7,6 +7,7 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -15,7 +16,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -23,16 +23,18 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.CompoundButton;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 
 import rikka.shizuku.Shizuku;
 
@@ -44,17 +46,44 @@ public class PanelService extends Service {
     private static final String MOD_WEAPON = "shaders_solo_arma_8SK_ANTENA ARM.Dylan~OFCC~3D";
     private static final String CHANNEL = "chams_panel";
 
+    private static final int C_BG_TOP = 0xFF14070B;
+    private static final int C_BG_BOTTOM = 0xFF070508;
+    private static final int C_CARD_TOP = 0xFF1C1116;
+    private static final int C_CARD_BOTTOM = 0xFF110B0E;
+    private static final int C_STROKE = 0xFF4A1821;
+    private static final int C_ACCENT = 0xFFFF3444;
+    private static final int C_ACCENT_DARK = 0xFF9B0E1A;
+    private static final int C_TEXT = 0xFFF4F1F3;
+    private static final int C_MUTED = 0xFF9A8C92;
+    private static final int C_DIM = 0xFF6E6068;
+    private static final int C_GREEN = 0xFF35D07F;
+
     private WindowManager wm;
     private View root;
+    private View orb;
     private WindowManager.LayoutParams lp;
-    private TextView status;
-    private TextView infoBox;
+    private WindowManager.LayoutParams orbLp;
+    private boolean minimized;
+    private int lastX;
+    private int lastY;
+
+    private LinearLayout pageVisual;
+    private LinearLayout pageInfo;
+    private TextView tabVisual;
+    private TextView tabInfo;
+    private TextView statusLine;
+    private TextView[] infoValues;
+    private final Map<String, Switch> switches = new HashMap<String, Switch>();
+
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private boolean suppress;
     private MediaPlayer music;
     private boolean musicOn;
     private boolean permRequested;
+    private boolean polling;
+    private int pollCount;
+    private int page;
 
     private final Shizuku.OnRequestPermissionResultListener permListener = new Shizuku.OnRequestPermissionResultListener() {
         public void onRequestPermissionResult(int requestCode, int grantResult) {
@@ -72,10 +101,62 @@ public class PanelService extends Service {
                 ui.post(new Runnable() {
                     public void run() {
                         toast("Permiso Shizuku denegado");
+                        revertPending();
                         refreshStatus();
                     }
                 });
             }
+        }
+    };
+
+    private final Shizuku.OnBinderReceivedListener binderListener = new Shizuku.OnBinderReceivedListener() {
+        public void onBinderReceived() {
+            ui.post(new Runnable() {
+                public void run() {
+                    if (permRequested && !ShizukuHelper.granted() && !ShizukuHelper.rootOk()) {
+                        ShizukuHelper.request();
+                    }
+                    refreshStatus();
+                }
+            });
+        }
+    };
+
+    private final Shizuku.OnBinderDeadListener binderDeadListener = new Shizuku.OnBinderDeadListener() {
+        public void onBinderDead() {
+            ui.post(new Runnable() {
+                public void run() {
+                    refreshStatus();
+                }
+            });
+        }
+    };
+
+    private final Runnable binderPoll = new Runnable() {
+        public void run() {
+            if (!permRequested) {
+                polling = false;
+                return;
+            }
+            if (ShizukuHelper.ping()) {
+                polling = false;
+                if (ShizukuHelper.granted()) {
+                    permRequested = false;
+                    retryPending();
+                } else {
+                    ShizukuHelper.request();
+                }
+                refreshStatus();
+                return;
+            }
+            pollCount++;
+            if (pollCount > 30) {
+                polling = false;
+                permRequested = false;
+                refreshStatus();
+                return;
+            }
+            ui.postDelayed(this, 700);
         }
     };
 
@@ -85,6 +166,8 @@ public class PanelService extends Service {
         prefs = getSharedPreferences("chams", MODE_PRIVATE);
         try {
             Shizuku.addRequestPermissionResultListener(permListener);
+            Shizuku.addBinderReceivedListenerSticky(binderListener);
+            Shizuku.addBinderDeadListener(binderDeadListener);
         } catch (Throwable ignored) {
         }
         startForeground(1, buildNotification());
@@ -127,9 +210,7 @@ public class PanelService extends Service {
         try {
             if (music == null) {
                 startMusic();
-                return;
-            }
-            if (music.isPlaying()) {
+            } else if (music.isPlaying()) {
                 music.pause();
                 musicOn = false;
                 toast("Musica off");
@@ -140,19 +221,26 @@ public class PanelService extends Service {
             }
         } catch (Throwable ignored) {
         }
+        refreshStatus();
     }
 
     private int dp(int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
     }
 
-    private GradientDrawable bg(int color, int radius, int stroke) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
+    private GradientDrawable grad(int top, int bottom, int radius, int strokeColor) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
         g.setCornerRadius(dp(radius));
-        if (stroke != 0) {
-            g.setStroke(dp(1), stroke);
+        if (strokeColor != 0) {
+            g.setStroke(dp(1), strokeColor);
         }
+        return g;
+    }
+
+    private GradientDrawable circle(int inner, int outer, int strokeColor) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{inner, outer});
+        g.setShape(GradientDrawable.OVAL);
+        g.setStroke(dp(1), strokeColor);
         return g;
     }
 
@@ -165,19 +253,21 @@ public class PanelService extends Service {
         return t;
     }
 
+    private TextView chipButton(String glyph, int size) {
+        TextView t = label(glyph, size, C_TEXT);
+        t.setGravity(Gravity.CENTER);
+        t.setTypeface(null, Typeface.BOLD);
+        t.setBackground(grad(0xFF2A1419, 0xFF160C10, 10, C_STROKE));
+        return t;
+    }
+
     private void showPanel() {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        if (root != null) {
-            try {
-                wm.removeView(root);
-            } catch (Throwable ignored) {
-            }
-        }
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(bg(0xEE0B0B0F, 14, 0xFFE11D2A));
-        box.setPadding(dp(10), dp(8), dp(10), dp(10));
+        box.setBackground(grad(C_BG_TOP, C_BG_BOTTOM, 22, 0xFFB31826));
+        box.setPadding(dp(12), dp(11), dp(12), dp(12));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -186,69 +276,183 @@ public class PanelService extends Service {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.mipmap.ic_launcher);
         logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(22), dp(22));
-        logoLp.rightMargin = dp(6);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        logoLp.rightMargin = dp(8);
         header.addView(logo, logoLp);
 
-        TextView title = label("CHAMS VIP", 13, 0xFFE11D2A);
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView title = label("CHAMS VIP", 14, C_TEXT);
         title.setTypeface(null, Typeface.BOLD);
-        header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        title.setLetterSpacing(0.08f);
+        title.setShadowLayer(dp(8), 0, 0, 0xCCFF1F35);
+        titles.addView(title);
+        TextView sub = label("PREMIUM PANEL", 7, C_ACCENT);
+        sub.setTypeface(null, Typeface.BOLD);
+        sub.setLetterSpacing(0.22f);
+        titles.addView(sub);
+        header.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView note = label("♪", 14, 0xFF9A9AA6);
-        note.setPadding(dp(6), 0, dp(6), 0);
+        TextView note = chipButton("♪", 13);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(28), dp(28));
+        blp.leftMargin = dp(4);
+        header.addView(note, blp);
         note.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 toggleMusic();
             }
         });
-        header.addView(note);
 
-        TextView min = label("—", 16, 0xFF9A9AA6);
-        min.setPadding(dp(6), 0, dp(6), 0);
+        TextView min = chipButton("—", 14);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(28), dp(28));
+        mlp.leftMargin = dp(4);
+        header.addView(min, mlp);
         min.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                toast("Panel minimizado");
+                minimize();
             }
         });
-        header.addView(min);
 
-        TextView close = label("✕", 14, 0xFF9A9AA6);
-        close.setPadding(dp(6), 0, dp(4), 0);
+        TextView close = chipButton("✕", 12);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(28), dp(28));
+        clp.leftMargin = dp(4);
+        header.addView(close, clp);
         close.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 stopSelf();
             }
         });
-        header.addView(close);
+
         box.addView(header);
 
-        box.addView(row("AIM", "AIM LEGIT", "aim"));
-        box.addView(row("HOLO ANTENA", "Visual hologram antenna", "antena"));
-        box.addView(row("HOLO ARMAS", "Visual hologram weapons", "armas"));
-        box.addView(row("INFO", "KEY / SELLER / DEVICE", "info"));
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams tabsLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+        tabsLp.topMargin = dp(10);
+        tabs.setLayoutParams(tabsLp);
 
-        infoBox = label("", 10, 0xFF9A9AA6);
-        infoBox.setPadding(dp(4), dp(6), dp(4), 0);
-        infoBox.setLineSpacing(dp(3), 1f);
-        infoBox.setVisibility(prefs.getBoolean("info", false) ? View.VISIBLE : View.GONE);
-        box.addView(infoBox);
+        tabVisual = label("VISUAL", 10, C_TEXT);
+        tabVisual.setGravity(Gravity.CENTER);
+        tabVisual.setTypeface(null, Typeface.BOLD);
+        tabVisual.setLetterSpacing(0.14f);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        tl.rightMargin = dp(4);
+        tabs.addView(tabVisual, tl);
 
-        status = label("", 9, 0xFF7A7A88);
-        status.setPadding(dp(4), dp(4), dp(4), 0);
-        box.addView(status);
+        tabInfo = label("INFO", 10, C_MUTED);
+        tabInfo.setGravity(Gravity.CENTER);
+        tabInfo.setTypeface(null, Typeface.BOLD);
+        tabInfo.setLetterSpacing(0.14f);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        il.leftMargin = dp(4);
+        tabs.addView(tabInfo, il);
+        tabVisual.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                showPage(0);
+            }
+        });
+        tabInfo.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                showPage(1);
+            }
+        });
+        box.addView(tabs);
 
-        root = box;
-        lp = new WindowManager.LayoutParams(
-                dp(250),
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.START;
-        lp.x = dp(12);
-        lp.y = dp(140);
+        pageVisual = new LinearLayout(this);
+        pageVisual.setOrientation(LinearLayout.VERTICAL);
+        pageVisual.addView(row("AIM", "AIM LEGIT", "aim"));
+        pageVisual.addView(row("HOLO ANTENA", "Hologram antena", "antena"));
+        pageVisual.addView(row("HOLO ARMAS", "Hologram armas", "armas"));
+        pageVisual.addView(row("INFO", "Key · device · estado", "info"));
 
+        statusLine = label("", 9, C_MUTED);
+        statusLine.setGravity(Gravity.CENTER);
+        statusLine.setBackground(grad(0xFF1A0F13, 0xFF120B0E, 10, 0xFF3A141B));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26));
+        slp.topMargin = dp(8);
+        statusLine.setLayoutParams(slp);
+        pageVisual.addView(statusLine);
+
+        pageInfo = new LinearLayout(this);
+        pageInfo.setOrientation(LinearLayout.VERTICAL);
+        pageInfo.setBackground(grad(C_CARD_TOP, C_CARD_BOTTOM, 14, C_STROKE));
+        pageInfo.setPadding(dp(10), dp(4), dp(10), dp(8));
+        LinearLayout.LayoutParams pilp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pilp.topMargin = dp(8);
+        pageInfo.setLayoutParams(pilp);
+
+        String[] keys = {"KEY", "SELLER", "EXPIRA", "DEVICE", "SHIZUKU", "ROOT", "ANTENA", "ARMAS"};
+        infoValues = new TextView[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(0, dp(6), 0, dp(6));
+            TextView k = label(keys[i], 9, C_DIM);
+            k.setTypeface(null, Typeface.BOLD);
+            k.setLetterSpacing(0.08f);
+            r.addView(k, new LinearLayout.LayoutParams(dp(66), ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView v = label("--", 10, C_TEXT);
+            v.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            v.setSingleLine(true);
+            r.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            infoValues[i] = v;
+            pageInfo.addView(r);
+            if (i < keys.length - 1) {
+                View line = new View(this);
+                line.setBackgroundColor(0xFF2A1218);
+                pageInfo.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+            }
+        }
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
+        alp.topMargin = dp(8);
+        actions.setLayoutParams(alp);
+
+        TextView auth = label("AUTORIZAR SHIZUKU", 9, C_TEXT);
+        auth.setGravity(Gravity.CENTER);
+        auth.setTypeface(null, Typeface.BOLD);
+        auth.setLetterSpacing(0.06f);
+        auth.setBackground(grad(0xFFE5202F, 0xFF8E0D17, 12, 0xFFFF4D5A));
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.3f);
+        al.rightMargin = dp(4);
+        actions.addView(auth, al);
+        auth.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                requestAccess();
+            }
+        });
+
+        TextView restore = label("RESTAURAR", 9, C_TEXT);
+        restore.setGravity(Gravity.CENTER);
+        restore.setTypeface(null, Typeface.BOLD);
+        restore.setLetterSpacing(0.06f);
+        restore.setBackground(grad(0xFF1E1115, 0xFF120B0E, 12, 0xFF7A1622));
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        rl.leftMargin = dp(4);
+        actions.addView(restore, rl);
+        restore.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                restoreAll();
+            }
+        });
+        pageInfo.addView(actions);
+
+        TextView pathNote = label("RUTA: Android/data/com.dts.freefireth/...", 8, C_DIM);
+        pathNote.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = dp(7);
+        pageInfo.addView(pathNote, plp);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.addView(pageVisual);
+        content.addView(pageInfo);
+        box.addView(content);
+
+        // drag on header; child buttons consume their own touches
         header.setOnTouchListener(new View.OnTouchListener() {
             private float dx;
             private float dy;
@@ -269,62 +473,256 @@ public class PanelService extends Service {
             }
         });
 
+        root = box;
+        lp = new WindowManager.LayoutParams(
+                dp(300),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = dp(12);
+        lp.y = dp(140);
         wm.addView(root, lp);
-        refreshStatus();
+        showPage(0);
     }
 
     private LinearLayout row(String name, String sub, final String key) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setBackground(bg(0xFF14141A, 10, 0xFF23232C));
-        r.setPadding(dp(10), dp(4), dp(6), dp(4));
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
-        rlp.topMargin = dp(6);
+        r.setBackground(grad(C_CARD_TOP, C_CARD_BOTTOM, 14, C_STROKE));
+        r.setPadding(dp(10), dp(5), dp(8), dp(5));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        rlp.topMargin = dp(7);
         r.setLayoutParams(rlp);
+
+        View bar = new View(this);
+        bar.setBackground(grad(C_ACCENT, C_ACCENT_DARK, 2, 0));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(3), dp(24));
+        blp.rightMargin = dp(9);
+        r.addView(bar, blp);
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t = label(name, 11, 0xFFF2F2F5);
+        TextView t = label(name, 11, C_TEXT);
         t.setTypeface(null, Typeface.BOLD);
+        t.setLetterSpacing(0.05f);
         texts.addView(t);
-        TextView s = label(sub, 8, 0xFF7A7A88);
+        TextView s = label(sub, 8, C_MUTED);
         texts.addView(s);
         r.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Switch sw = new Switch(this);
+        final Switch sw = new Switch(this);
         sw.setChecked(prefs.getBoolean(key, false));
+        try {
+            sw.setThumbTintList(ColorStateList.valueOf(0xFFFF3B4A));
+            sw.setTrackTintList(new ColorStateList(
+                    new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                    new int[]{0xFF8F0D18, 0xFF2A171C}));
+        } catch (Throwable ignored) {
+        }
         sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             public void onCheckedChanged(CompoundButton b, boolean checked) {
                 if (suppress) return;
                 prefs.edit().putBoolean(key, checked).apply();
                 if ("antena".equals(key) || "armas".equals(key)) {
                     if (checked && !ShizukuHelper.ready()) {
-                        if (!permRequested) {
-                            permRequested = true;
-                            ShizukuHelper.request();
-                        }
-                        toast("Autorise Shizuku (o root) y se inyectara " + key.toUpperCase());
+                        requestAccess();
+                        toast("Autoriza Shizuku: se inyectara " + key.toUpperCase() + " al conceder");
                         refreshStatus();
                         return;
                     }
                     inject(key, checked);
                 } else if ("info".equals(key)) {
-                    infoBox.setVisibility(checked ? View.VISIBLE : View.GONE);
-                    refreshStatus();
+                    showPage(checked ? 1 : 0);
                 } else {
                     toast(checked ? "AIM LEGIT activado" : "AIM LEGIT desactivado");
                 }
+                refreshStatus();
             }
         });
+        switches.put(key, sw);
         r.addView(sw);
         return r;
+    }
+
+    private void setSwitch(String key, boolean checked) {
+        Switch sw = switches.get(key);
+        if (sw == null) return;
+        suppress = true;
+        sw.setChecked(checked);
+        suppress = false;
+    }
+
+    private void showPage(int p) {
+        page = p;
+        if (pageVisual == null || pageInfo == null) return;
+        pageVisual.setVisibility(p == 0 ? View.VISIBLE : View.GONE);
+        pageInfo.setVisibility(p == 1 ? View.VISIBLE : View.GONE);
+        tabVisual.setTextColor(p == 0 ? C_TEXT : C_MUTED);
+        tabInfo.setTextColor(p == 1 ? C_TEXT : C_MUTED);
+        tabVisual.setBackground(p == 0
+                ? grad(0xFFE5202F, 0xFF8E0D17, 12, 0xFFFF4D5A)
+                : grad(0xFF1A1014, 0xFF100A0D, 12, C_STROKE));
+        tabInfo.setBackground(p == 1
+                ? grad(0xFFE5202F, 0xFF8E0D17, 12, 0xFFFF4D5A)
+                : grad(0xFF1A1014, 0xFF100A0D, 12, C_STROKE));
+        setSwitch("info", p == 1);
+    }
+
+    private View buildOrb() {
+        FrameLayout f = new FrameLayout(this);
+        f.setBackground(circle(0xFF2A0D14, 0xFF0C0709, 0xFFFF3B4A));
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(R.mipmap.ic_launcher);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        int sz = dp(42);
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(sz, sz, Gravity.CENTER);
+        f.addView(iv, flp);
+        return f;
+    }
+
+    private int overlayType() {
+        return Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+    }
+
+    private void minimize() {
+        if (root == null || wm == null) return;
+        lastX = lp.x;
+        lastY = lp.y;
+        try {
+            wm.removeView(root);
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (orb == null) orb = buildOrb();
+            if (orb.getParent() != null) {
+                wm.removeView(orb);
+            }
+            orbLp = new WindowManager.LayoutParams(
+                    dp(58), dp(58),
+                    overlayType(),
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            orbLp.gravity = Gravity.TOP | Gravity.START;
+            orbLp.x = lastX;
+            orbLp.y = lastY;
+            orb.setOnTouchListener(new View.OnTouchListener() {
+                private float downX;
+                private float downY;
+                private int startX;
+                private int startY;
+                private boolean moved;
+
+                public boolean onTouch(View v, MotionEvent e) {
+                    switch (e.getAction()) {
+                        case MotionEvent.ACTION_DOWN:
+                            downX = e.getRawX();
+                            downY = e.getRawY();
+                            startX = orbLp.x;
+                            startY = orbLp.y;
+                            moved = false;
+                            return true;
+                        case MotionEvent.ACTION_MOVE:
+                            float mx = e.getRawX() - downX;
+                            float my = e.getRawY() - downY;
+                            if (!moved && (Math.abs(mx) > dp(6) || Math.abs(my) > dp(6))) {
+                                moved = true;
+                            }
+                            if (moved) {
+                                orbLp.x = startX + (int) mx;
+                                orbLp.y = startY + (int) my;
+                                wm.updateViewLayout(orb, orbLp);
+                            }
+                            return true;
+                        case MotionEvent.ACTION_UP:
+                            if (!moved) {
+                                restoreFromOrb();
+                            }
+                            return true;
+                    }
+                    return false;
+                }
+            });
+            wm.addView(orb, orbLp);
+            minimized = true;
+        } catch (Throwable t) {
+            // fallback: reattach panel if orb failed
+            try {
+                wm.addView(root, lp);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private void restoreFromOrb() {
+        if (orb == null || wm == null) return;
+        int x = orbLp != null ? orbLp.x : lastX;
+        int y = orbLp != null ? orbLp.y : lastY;
+        try {
+            wm.removeView(orb);
+        } catch (Throwable ignored) {
+        }
+        lp.x = x;
+        lp.y = y;
+        try {
+            if (root.getParent() == null) wm.addView(root, lp);
+        } catch (Throwable ignored) {
+        }
+        minimized = false;
+        refreshStatus();
+    }
+
+    private void requestAccess() {
+        if (ShizukuHelper.ready()) {
+            retryPending();
+            refreshStatus();
+            return;
+        }
+        if (ShizukuHelper.ping()) {
+            if (!ShizukuHelper.granted()) {
+                permRequested = true;
+                if (!ShizukuHelper.request()) {
+                    toast("No se pudo solicitar Shizuku");
+                }
+            }
+        } else {
+            permRequested = true;
+            toast(ShizukuHelper.installed(this)
+                    ? "Abre Shizuku y pulsa INICIAR; esperando..."
+                    : "Instala Shizuku primero");
+            if (!polling) {
+                polling = true;
+                pollCount = 0;
+                ui.postDelayed(binderPoll, 300);
+            }
+        }
+        refreshStatus();
     }
 
     private void retryPending() {
         if (prefs.getBoolean("antena", false)) inject("antena", true);
         if (prefs.getBoolean("armas", false)) inject("armas", true);
+    }
+
+    private void revertPending() {
+        for (String k : new String[]{"antena", "armas"}) {
+            prefs.edit().putBoolean(k, false).apply();
+            setSwitch(k, false);
+        }
+    }
+
+    private void restoreAll() {
+        for (String k : new String[]{"antena", "armas"}) {
+            prefs.edit().putBoolean(k, false).apply();
+            setSwitch(k, false);
+        }
+        inject("antena", false);
+        inject("armas", false);
+        refreshStatus();
     }
 
     private void toast(String s) {
@@ -334,86 +732,84 @@ public class PanelService extends Service {
     private void refreshStatus() {
         ui.post(new Runnable() {
             public void run() {
-                if (infoBox == null || status == null) return;
+                String sh = ShizukuHelper.statusText(PanelService.this);
+                if (statusLine != null) {
+                    statusLine.setText(sh + "  ·  " + (musicOn ? "phonk on" : "phonk off"));
+                }
+                if (infoValues == null) return;
                 String key = prefs.getString("key", "");
                 String dev = Build.MANUFACTURER + " " + Build.MODEL;
-                infoBox.setText("KEY: " + key
-                        + "\nSELLER: CHAMS VIP"
-                        + "\nDEVICE: " + dev
-                        + "\nANTENA: " + (prefs.getBoolean("antena", false) ? "ON" : "OFF")
-                        + "   ARMAS: " + (prefs.getBoolean("armas", false) ? "ON" : "OFF"));
-                status.setText(ShizukuHelper.statusText() + "  |  " + (musicOn ? "phonk on" : "phonk off"));
+                long exp = prefs.getLong("expires", 0L);
+                String expText = exp > 0 ? new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(new Date(exp)) : "--";
+                infoValues[0].setText(key.isEmpty() ? "--" : key);
+                infoValues[1].setText("CHAMS VIP");
+                infoValues[2].setText(expText);
+                infoValues[3].setText(dev);
+                infoValues[4].setText(sh);
+                infoValues[5].setText(ShizukuHelper.rootOk() ? "SI" : "NO");
+                infoValues[6].setText(prefs.getBoolean("antena", false) ? "ON" : "OFF");
+                infoValues[7].setText(prefs.getBoolean("armas", false) ? "ON" : "OFF");
+                boolean ready = ShizukuHelper.ready();
+                infoValues[4].setTextColor(ready ? C_GREEN : (ShizukuHelper.ping() ? C_ACCENT : C_MUTED));
+                infoValues[6].setTextColor(prefs.getBoolean("antena", false) ? C_GREEN : C_MUTED);
+                infoValues[7].setTextColor(prefs.getBoolean("armas", false) ? C_GREEN : C_MUTED);
             }
         });
-    }
-
-    private File cacheFile(String asset) throws Exception {
-        File dir = getExternalCacheDir();
-        if (dir == null) dir = getCacheDir();
-        File out = new File(dir, asset);
-        InputStream in = getAssets().open(asset);
-        OutputStream os = new FileOutputStream(out);
-        byte[] buf = new byte[65536];
-        int n;
-        while ((n = in.read(buf)) > 0) {
-            os.write(buf, 0, n);
-        }
-        os.close();
-        in.close();
-        return out;
     }
 
     private void inject(final String mode, final boolean on) {
         refreshStatus();
         new Thread(new Runnable() {
             public void run() {
-                int code;
-                try {
-                    String cmd;
-                    if ("antena".equals(mode)) {
-                        if (on) {
-                            String fi = cacheFile("fileinfo_mod").getAbsolutePath();
-                            String ha = cacheFile("holo_antena").getAbsolutePath();
-                            cmd = "mkdir -p '" + BUNDLES + "'"
-                                    + " && cp -f '" + fi + "' '" + FF + "/fileinfo'"
-                                    + " && cp -f '" + ha + "' '" + BUNDLES + "/" + MOD_SHADER + "'"
-                                    + " && chmod 644 '" + FF + "/fileinfo' '" + BUNDLES + "/" + MOD_SHADER + "'";
-                        } else {
-                            String fi = cacheFile("fileinfo_orig").getAbsolutePath();
-                            String or = cacheFile("customeffectOri").getAbsolutePath();
-                            cmd = "cp -f '" + fi + "' '" + FF + "/fileinfo'"
-                                    + " ; cp -f '" + or + "' '" + BUNDLES + "/" + ORIG_SHADER + "'"
-                                    + " ; rm -f '" + BUNDLES + "/" + MOD_SHADER + "'";
-                        }
-                    } else {
-                        if (on) {
-                            String hw = cacheFile("holo_armas").getAbsolutePath();
-                            cmd = "mkdir -p '" + BUNDLES + "'"
-                                    + " && cp -f '" + hw + "' '" + BUNDLES + "/" + MOD_WEAPON + "'"
-                                    + " && chmod 644 '" + BUNDLES + "/" + MOD_WEAPON + "'";
-                        } else {
-                            cmd = "rm -f '" + BUNDLES + "/" + MOD_WEAPON + "'";
-                        }
-                    }
-                    code = ShizukuHelper.runShell(cmd);
-                } catch (Throwable t) {
-                    code = -1;
-                }
-                final int c = code;
+                final int code = doInject(mode, on);
                 ui.post(new Runnable() {
                     public void run() {
-                        if (c == 0) {
+                        if (code == 0) {
                             toast(mode.toUpperCase() + (on ? " inyectado" : " restaurado"));
-                        } else if (c == -2) {
+                        } else if (code == -2) {
                             toast("Sin acceso: autoriza Shizuku o root");
+                            if (on) {
+                                prefs.edit().putBoolean(mode, false).apply();
+                                setSwitch(mode, false);
+                            }
                         } else {
-                            toast("Error de inyeccion " + mode.toUpperCase() + " (" + c + ")");
+                            toast("Error de inyeccion " + mode.toUpperCase() + " (" + code + ")");
+                            if (on) {
+                                prefs.edit().putBoolean(mode, false).apply();
+                                setSwitch(mode, false);
+                            }
                         }
                         refreshStatus();
                     }
                 });
             }
         }).start();
+    }
+
+    private int doInject(String mode, boolean on) {
+        try {
+            if ("antena".equals(mode)) {
+                if (on) {
+                    int c = ShizukuHelper.writeAsset(this, "fileinfo_mod", FF + "/fileinfo");
+                    if (c != 0) return c;
+                    return ShizukuHelper.writeAsset(this, "holo_antena", BUNDLES + "/" + MOD_SHADER);
+                } else {
+                    int c = ShizukuHelper.writeAsset(this, "fileinfo_orig", FF + "/fileinfo");
+                    if (c != 0) return c;
+                    c = ShizukuHelper.writeAsset(this, "customeffectOri", BUNDLES + "/" + ORIG_SHADER);
+                    if (c != 0) return c;
+                    return ShizukuHelper.runShell("/system/bin/rm -f '" + BUNDLES + "/" + MOD_SHADER + "'");
+                }
+            } else {
+                if (on) {
+                    return ShizukuHelper.writeAsset(this, "holo_armas", BUNDLES + "/" + MOD_WEAPON);
+                } else {
+                    return ShizukuHelper.runShell("/system/bin/rm -f '" + BUNDLES + "/" + MOD_WEAPON + "'");
+                }
+            }
+        } catch (Throwable t) {
+            return -1;
+        }
     }
 
     @Override
@@ -425,8 +821,11 @@ public class PanelService extends Service {
     public void onDestroy() {
         try {
             Shizuku.removeRequestPermissionResultListener(permListener);
+            Shizuku.removeBinderReceivedListener(binderListener);
+            Shizuku.removeBinderDeadListener(binderDeadListener);
         } catch (Throwable ignored) {
         }
+        ui.removeCallbacks(binderPoll);
         if (music != null) {
             try {
                 music.stop();
@@ -435,12 +834,12 @@ public class PanelService extends Service {
             }
             music = null;
         }
-        if (wm != null && root != null) {
+        if (wm != null) {
             try {
-                wm.removeView(root);
+                if (root != null && root.getParent() != null) wm.removeView(root);
+                if (orb != null && orb.getParent() != null) wm.removeView(orb);
             } catch (Throwable ignored) {
             }
-            root = null;
         }
         super.onDestroy();
     }

@@ -15,6 +15,7 @@ import android.widget.Toast;
 public class InjectActivity extends Activity {
     private static final int REQ_OVERLAY = 0x4d3;
     private TextView status;
+    private TextView shizukuView;
     private SharedPreferences prefs;
 
     @Override
@@ -25,6 +26,7 @@ public class InjectActivity extends Activity {
 
         TextView keyView = (TextView) findViewById(R.id.injectKey);
         status = (TextView) findViewById(R.id.injectStatus);
+        shizukuView = (TextView) findViewById(R.id.injectShizuku);
         Button btn = (Button) findViewById(R.id.btnInject);
 
         String key = prefs.getString("key", "");
@@ -35,6 +37,14 @@ public class InjectActivity extends Activity {
                 go();
             }
         });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (shizukuView != null) {
+            shizukuView.setText("SHIZUKU: " + ShizukuHelper.statusText(this));
+        }
     }
 
     private void go() {

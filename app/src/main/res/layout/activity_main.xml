@@ -2,180 +2,265 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
-    android:fillViewport="true">
+    android:background="@drawable/bg_screen"
+    android:fillViewport="true"
+    android:scrollbars="none">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:paddingLeft="24dp"
-        android:paddingRight="24dp"
-        android:paddingTop="56dp"
-        android:paddingBottom="32dp">
+        android:paddingLeft="22dp"
+        android:paddingTop="34dp"
+        android:paddingRight="22dp"
+        android:paddingBottom="26dp">
 
-        <ImageView
-            android:id="@+id/logo"
-            android:layout_width="96dp"
-            android:layout_height="96dp"
-            android:src="@mipmap/ic_launcher" />
+        <FrameLayout
+            android:layout_width="156dp"
+            android:layout_height="156dp"
+            android:background="@drawable/bg_logo_frame">
+
+            <ImageView
+                android:id="@+id/logo"
+                android:layout_width="88dp"
+                android:layout_height="88dp"
+                android:layout_gravity="center"
+                android:src="@mipmap/ic_launcher" />
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="2dp"
+            android:background="@drawable/bg_chip"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingLeft="14dp"
+            android:paddingTop="6dp"
+            android:paddingRight="16dp"
+            android:paddingBottom="6dp">
 
             <ImageView
-                android:layout_width="30dp"
-                android:layout_height="30dp"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
                 android:src="@drawable/ffgame" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="8dp"
-                android:text="FREE FIRE"
-                android:textColor="#FFFFFF"
-                android:textSize="17sp"
-                android:textStyle="bold"
                 android:fontFamily="sans-serif-condensed"
-                android:letterSpacing="0.14"
-                android:shadowColor="#E11D2A"
+                android:letterSpacing="0.16"
+                android:shadowColor="#B3FF1F35"
                 android:shadowDx="0"
                 android:shadowDy="0"
-                android:shadowRadius="10" />
+                android:shadowRadius="10"
+                android:text="FREE FIRE"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:letterSpacing="0.3"
+            android:layout_marginTop="18dp"
+            android:letterSpacing="0.34"
             android:text="WELCOME TO"
-            android:textColor="@color/grey"
-            android:textSize="12sp"
+            android:textColor="#9A8C92"
+            android:textSize="10sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
+            android:letterSpacing="0.08"
+            android:shadowColor="#CCFF1F35"
+            android:shadowDx="0"
+            android:shadowDy="0"
+            android:shadowRadius="22"
             android:text="CHAMS VIP"
-            android:textColor="@color/white"
-            android:textSize="38sp"
+            android:textColor="#FFFFFF"
+            android:textSize="42sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/subtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:letterSpacing="0.25"
+            android:layout_marginTop="2dp"
+            android:letterSpacing="0.3"
             android:text="PREMIUM ACCESS"
-            android:textColor="@color/grey"
-            android:textSize="11sp"
+            android:textColor="#FF3444"
+            android:textSize="10sp"
             android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginTop="34dp"
-            android:background="@drawable/bg_edit"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="26dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
             android:paddingLeft="16dp"
-            android:paddingRight="16dp">
+            android:paddingTop="18dp"
+            android:paddingRight="16dp"
+            android:paddingBottom="18dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="&#128273;"
-                android:textSize="20sp" />
+                android:letterSpacing="0.18"
+                android:text="ACCESS KEY"
+                android:textColor="#C99AA3"
+                android:textSize="9sp"
+                android:textStyle="bold" />
 
-            <EditText
-                android:id="@+id/keyInput"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_marginLeft="10dp"
-                android:background="@null"
-                android:hint="Enter a key"
-                android:inputType="textNoSuggestions|textCapCharacters"
-                android:singleLine="true"
-                android:textColor="@color/white"
-                android:textColorHint="#6B6B78"
-                android:textSize="15sp" />
-        </LinearLayout>
+                android:layout_height="54dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_edit"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="14dp"
+                android:paddingRight="14dp">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginTop="14dp"
-            android:orientation="horizontal">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="&#128273;"
+                    android:textSize="18sp" />
+
+                <EditText
+                    android:id="@+id/keyInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_marginLeft="10dp"
+                    android:background="@null"
+                    android:hint="CHAMS-XXXX-XXXX-XXXX"
+                    android:inputType="textNoSuggestions|textCapCharacters"
+                    android:letterSpacing="0.08"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#6E6068"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <Button
                 android:id="@+id/btnLogin"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginRight="6dp"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="16dp"
                 android:background="@drawable/bg_btn_red"
+                android:letterSpacing="0.14"
+                android:stateListAnimator="@null"
                 android:text="LOGIN"
-                android:textColor="@color/white"
+                android:textColor="#FFFFFF"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
             <Button
                 android:id="@+id/btnBuy"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginLeft="6dp"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="11dp"
                 android:background="@drawable/bg_btn_outline"
+                android:letterSpacing="0.12"
+                android:stateListAnimator="@null"
                 android:text="BUY KEY"
-                android:textColor="@color/white"
-                android:textSize="15sp"
+                android:textColor="#FFD9DD"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:text=""
+                android:textColor="#FF6B76"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/status"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center"
-            android:text=""
-            android:textColor="@color/grey"
-            android:textSize="12sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:text="Secure and fast access"
-            android:textColor="@color/grey"
-            android:textSize="12sp" />
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_chip"
+                android:gravity="center"
+                android:letterSpacing="0.12"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="SECURE"
+                android:textColor="#C9B6BC"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_chip"
+                android:gravity="center"
+                android:letterSpacing="0.12"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="FAST"
+                android:textColor="#C9B6BC"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_chip"
+                android:gravity="center"
+                android:letterSpacing="0.12"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:text="SHIZUKU"
+                android:textColor="#C9B6BC"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/btnWhats"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:padding="8dp"
-            android:text="JOIN WHATSAPP"
-            android:textColor="@color/grey"
-            android:textSize="12sp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_chip"
+            android:letterSpacing="0.14"
+            android:paddingLeft="18dp"
+            android:paddingTop="10dp"
+            android:paddingRight="18dp"
+            android:paddingBottom="10dp"
+            android:text="WHATSAPP SUPPORT"
+            android:textColor="#E0D3D7"
+            android:textSize="10sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="40dp"
-            android:text="v2.0.0"
-            android:textColor="#5A5A66"
-            android:textSize="11sp" />
+            android:layout_marginTop="18dp"
+            android:text="v2.1.0"
+            android:textColor="#6E6068"
+            android:textSize="10sp" />
     </LinearLayout>
 </ScrollView>

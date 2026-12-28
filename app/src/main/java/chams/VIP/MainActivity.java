@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
                 public void onResult(boolean ok, String message, long expiresAt) {
                     if (ok) {
                         pendingStart = true;
+                        prefs.edit().putLong("expires", expiresAt).apply();
                         runOnUiThread(new Runnable() {
                             public void run() {
                                 status.setText("Acceso verificado");
@@ -142,7 +143,7 @@ public class MainActivity extends Activity {
                     public void run() {
                         btnLogin.setEnabled(true);
                         if (ok) {
-                            prefs.edit().putString("key", key).apply();
+                            prefs.edit().putString("key", key).putLong("expires", expiresAt).apply();
                             status.setText("Acceso concedido");
                             goPanel();
                         } else {
