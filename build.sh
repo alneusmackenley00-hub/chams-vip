@@ -35,7 +35,7 @@ find "$SRC/java" -name '*.java' > "$OUT/sources.txt"
 find "$GEN" -name '*.java' >> "$OUT/sources.txt"
 javac -nowarn -encoding UTF-8 -source 8 -target 8 \
     -classpath "$SDK_JAR:$ROOT/libs/classes.jar:$ROOT/libs/provider.jar" \
-    -d "$OUT/classes" @"$OUT/sources.txt" 2>&1 | grep -v 'bootstrap classpath' || true
+    -d "$OUT/classes" @"$OUT/sources.txt"
 
 echo "==> d8"
 find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"

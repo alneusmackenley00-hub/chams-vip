@@ -1,20 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_screen"
-    android:fillViewport="true"
-    android:scrollbars="none">
+    android:background="@drawable/bg_screen">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_centerVertical="true"
         android:gravity="center_horizontal"
         android:orientation="vertical"
         android:paddingLeft="22dp"
-        android:paddingTop="34dp"
-        android:paddingRight="22dp"
-        android:paddingBottom="26dp">
+        android:paddingRight="22dp">
 
         <FrameLayout
             android:layout_width="168dp"
@@ -28,20 +25,38 @@
                 android:src="@mipmap/ic_launcher" />
         </FrameLayout>
 
-        <TextView
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:background="@drawable/bg_badge_green"
-            android:letterSpacing="0.18"
-            android:paddingLeft="16dp"
+            android:layout_marginTop="2dp"
+            android:background="@drawable/bg_chip"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="14dp"
             android:paddingTop="6dp"
             android:paddingRight="16dp"
-            android:paddingBottom="6dp"
-            android:text="ACCESO CONCEDIDO"
-            android:textColor="#35D07F"
-            android:textSize="9sp"
-            android:textStyle="bold" />
+            android:paddingBottom="6dp">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:src="@drawable/ffgame" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:fontFamily="sans-serif-condensed"
+                android:letterSpacing="0.16"
+                android:shadowColor="#B3FF1F35"
+                android:shadowDx="0"
+                android:shadowDy="0"
+                android:shadowRadius="10"
+                android:text="FREE FIRE"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
@@ -58,10 +73,25 @@
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/injectKey"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:background="@drawable/bg_badge_green"
+            android:letterSpacing="0.18"
+            android:paddingLeft="16dp"
+            android:paddingTop="6dp"
+            android:paddingRight="16dp"
+            android:paddingBottom="6dp"
+            android:text="ACCESO CONCEDIDO"
+            android:textColor="#35D07F"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/injectKey"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_chip"
             android:fontFamily="monospace"
             android:paddingLeft="16dp"
@@ -76,169 +106,46 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
+            android:layout_marginTop="20dp"
             android:background="@drawable/bg_card"
             android:orientation="vertical"
-            android:paddingLeft="16dp"
-            android:paddingTop="18dp"
-            android:paddingRight="16dp"
-            android:paddingBottom="18dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:letterSpacing="0.2"
-                android:text="PANEL DE INYECCION"
-                android:textColor="#FF3444"
-                android:textSize="10sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:lineSpacingExtra="3dp"
-                android:text="Abre el panel flotante con 2 tablas: VISUAL e INFO. Activa AIM, HOLO ANTENA y HOLO ARMAS."
-                android:textColor="#B5A3A9"
-                android:textSize="12sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_card_red"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:letterSpacing="0.14"
-                        android:text="VISUAL"
-                        android:textColor="#FFFFFF"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="AIM · ANTENA · ARMAS"
-                        android:textColor="#C99AA3"
-                        android:textSize="8sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="10dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_card_red"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:letterSpacing="0.14"
-                        android:text="INFO"
-                        android:textColor="#FFFFFF"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="KEY · DEVICE · ESTADO"
-                        android:textColor="#C99AA3"
-                        android:textSize="8sp" />
-                </LinearLayout>
-            </LinearLayout>
+            android:paddingLeft="14dp"
+            android:paddingTop="14dp"
+            android:paddingRight="14dp"
+            android:paddingBottom="14dp">
 
             <Button
                 android:id="@+id/btnInject"
                 android:layout_width="match_parent"
-                android:layout_height="62dp"
-                android:layout_marginTop="18dp"
+                android:layout_height="64dp"
                 android:background="@drawable/bg_btn_red"
                 android:letterSpacing="0.16"
                 android:stateListAnimator="@null"
                 android:text="INJECTAR"
                 android:textColor="#FFFFFF"
-                android:textSize="19sp"
+                android:textSize="20sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/injectStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:gravity="center"
-                android:text="Pulsa INJECTAR para abrir el panel"
+                android:text=""
                 android:textColor="#B5A3A9"
                 android:textSize="11sp" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/injectShizuku"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/bg_chip"
-            android:gravity="center"
-            android:letterSpacing="0.08"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"
-            android:text="SHIZUKU: --"
-            android:textColor="#E0D3D7"
-            android:textSize="10sp"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:src="@drawable/ffgame" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
-                android:fontFamily="sans-serif-condensed"
-                android:letterSpacing="0.14"
-                android:shadowColor="#99FF1F35"
-                android:shadowDx="0"
-                android:shadowDy="0"
-                android:shadowRadius="8"
-                android:text="FREE FIRE"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Compatible con Shizuku · Root"
-            android:textColor="#6E6068"
-            android:textSize="10sp" />
     </LinearLayout>
-</ScrollView>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:layout_centerHorizontal="true"
+        android:layout_marginBottom="22dp"
+        android:letterSpacing="0.06"
+        android:text="Reservados todos los derechos BY CHAMS VIP"
+        android:textColor="#8C7B82"
+        android:textSize="10sp" />
+</RelativeLayout>

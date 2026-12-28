@@ -24,7 +24,6 @@ public class MainActivity extends Activity {
     private TextView status;
     private Button btnLogin;
     private Button btnBuy;
-    private TextView btnWhats;
     private SharedPreferences prefs;
     private boolean pendingStart;
 
@@ -38,7 +37,6 @@ public class MainActivity extends Activity {
         status = (TextView) findViewById(R.id.status);
         btnLogin = (Button) findViewById(R.id.btnLogin);
         btnBuy = (Button) findViewById(R.id.btnBuy);
-        btnWhats = (TextView) findViewById(R.id.btnWhats);
 
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIF);
@@ -72,12 +70,6 @@ public class MainActivity extends Activity {
         btnBuy.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 openLink(prefs.getString("linkBuy", "https://wa.me/000000000"));
-            }
-        });
-
-        btnWhats.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                openLink(prefs.getString("linkWhats", "https://wa.me/000000000"));
             }
         });
 

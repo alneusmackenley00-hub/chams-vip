@@ -4,18 +4,25 @@ Panel Android (overlay flottant) avec login Firebase et injection de shaders via
 
 - package : `chams.VIP`
 - login : clé vérifiée sur Firebase RTDB (`codigos/<key>` : baneado / fechaCreacion / diasDuracion, + `config/v2` maintenance)
-- overlay compact avec deux tables :
+- overlay compact avec deux tables : **VISUAL** et **INFO**
 
 ### table VISUAL
-- **AIM** — toggle AIM LEGIT
-- **HOLO ANTENA** — injecte/restaure les shaders antena
-- **HOLO ARMAS** — injecte/restaure le shader arma
-- **INFO** — ouvre la table info
+
+**AIM**
+- **AIM LEGIT** — toggle
+- **FOV** — active un vrai cercle FOV dessiné en overlay (non tactile) centré à l'écran
+- **FOV SIZE** — slider 30..260 dp, taille du cercle en temps réel
+- **FOV COLOR** — palette 6 couleurs (rouge, violet, vert, cyan, jaune, blanc)
+- **ANTI RECORD** — toggle
+
+**VISUAL**
+- **ANTENA ROJO** — injecte `antena_rojo` (shader rouge réel) + `fileinfo_mod`
+- **ANTENA MORADA** — injecte `antena_morada` (shader violet réel) + `fileinfo_mod`
+- **SKING ALOK** — injecte `sking_alok` dans `optionalavatarres/gameassetbundles`
+- rojo et morada sont exclusifs ; désactiver restaure les originaux (`fileinfo_orig`, `customeffectOri`, `sking_orig`)
 
 ### table INFO
-- key, seller, expiration, device
-- état Shizuku / root
-- état ANTENA / ARMAS
+- key, seller, expira, device, shizuku, root, antena, armas
 - boutons **AUTORIZAR SHIZUKU** et **RESTAURAR**
 
 ### header
@@ -23,17 +30,18 @@ Panel Android (overlay flottant) avec login Firebase et injection de shaders via
 - `—` minimise le panel en bulle flottante (tap pour restaurer, glisser pour déplacer)
 - `✕` ferme le panel
 
-## Ce qui est injecté
+## assets réels (depuis `/storage/emulated/0/CHAMS VIP/asset/`)
 
-copie via le shell Shizuku (ou root), les bytes sont envoyés sur stdin de `cat > fichier` donc aucune dépendance au cache externe :
-
-| source (assets) | destination |
+| asset | destination |
 |---|---|
+| `antena_rojo` | `.../gameassetbundles/shaders.aAAwqINVg4UjewnSTrS0QWMxEE8~3D` |
+| `antena_morada` | `.../gameassetbundles/shaders.aAAwqINVg4UjewnSTrS0QWMxEE8~3D` |
 | `fileinfo_mod` | `.../Optional/android/fileinfo` |
-| `holo_antena` (shaders.Dylan~OFCC~3D) | `.../gameassetbundles/shaders.Dylan~OFCC~3D` |
-| `holo_armas` (shaders_solo_arma_8SK_ANTENA ARM.Dylan~OFCC~3D) | `.../gameassetbundles/shaders_solo_arma_8SK_ANTENA ARM.Dylan~OFCC~3D` |
+| `sking_alok` | `.../optionalavatarres/gameassetbundles/optionalab_avatar_66.~2FgZGUNE8yrNe5kuEQXPUJLuAIXs~3D` |
+| `sking_orig` (off) | même chemin avatar |
+| `fileinfo_orig` + `customeffectOri` (off antena) | `fileinfo` + `shaders.aAAwqINVg4UjewnSTrS0QWMxEE8~3D` |
 
-extinction : restaure `fileinfo_orig` + `customeffectOri` → `shaders.aAAwqINVg4UjewnSTrS0QWMxEE8~3D` et supprime les fichiers moddés.
+les bytes passent sur stdin de `cat > fichier` via le process Shizuku (ou `su`), puis `chmod 644`.
 
 ## Build
 
@@ -43,10 +51,3 @@ bash build.sh        # aapt2 + javac + d8 + apksigner -> CHAMSVIP.apk
 
 outils requis : `aapt2`, `d8`, `apksigner`, `javac`, `keytool`, un `android.jar` (variable `ANDROID_JAR`, défaut `$TMPDIR/opencode/android28.jar`).
 libs : `libs/classes.jar` (dev.rikka.shizuku:api + aidl + shared 13.1.5), `libs/provider.jar` (dev.rikka.shizuku:provider:13.1.5).
-
-## Shizuku
-
-1. installer et démarrer Shizuku (root ou débogage sans fil)
-2. lancer l'app, se connecter avec une clé
-3. sur le panel : activer HOLO ANTENA / HOLO ARMAS ou appuyer sur AUTORIZAR SHIZUKU
-4. accepter la demande d'autorisation Shizuku → injection automatique
