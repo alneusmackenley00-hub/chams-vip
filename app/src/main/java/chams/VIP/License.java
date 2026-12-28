@@ -111,13 +111,15 @@ public final class License {
                             if (devs.optBoolean(id, false)) bound.add(id);
                         }
                     }
-                    if (!bound.isEmpty() && !bound.contains(dev)) {
-                        cb.onResult(false, "Key ligada a otro dispositivo. Pide al admin que libere tu device.", 0);
-                        return;
-                    }
-                    if (bound.isEmpty()) {
+                    int maxDev = o.optInt("maxDispositivos", 999);
+                    if (maxDev < 1) maxDev = 1;
+                    if (!bound.contains(dev)) {
+                        if (bound.size() >= maxDev) {
+                            cb.onResult(false, "Esta key ya llego a su limite de " + maxDev + " device(s). Pide al admin que libere un device.", 0);
+                            return;
+                        }
                         request("PUT", "codigos/" + key + "/dispositivos/" + dev, "true");
-                        request("PATCH", "codigos/" + key, "{\"totalDispositivos\":1}");
+                        request("PATCH", "codigos/" + key, "{\"totalDispositivos\":" + (bound.size() + 1) + "}");
                     }
                     JSONObject cfg = null;
                     String cfgRaw = request("GET", "config/v2", null);

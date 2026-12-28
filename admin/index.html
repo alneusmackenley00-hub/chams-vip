@@ -293,6 +293,15 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
           <div><label>Prefijo</label><input id="newPrefix" value="CHAMS" maxlength="10" autocapitalize="characters"></div>
           <div><label>Cantidad</label><input type="number" id="newQty" value="1" min="1" max="100" inputmode="numeric"></div>
         </div>
+        <label>Dispositivos permitidos por key</label>
+        <div class="presets" id="maxdevs">
+          <span class="chip on" data-m="1">1 device</span>
+          <span class="chip" data-m="2">2 devices</span>
+          <span class="chip" data-m="3">3 devices</span>
+          <span class="chip" data-m="4">4 devices</span>
+          <span class="chip" data-m="5">5 devices</span>
+          <span class="chip" data-m="10">10 devices</span>
+        </div>
         <label>Clave personalizada (opcional · solo si cantidad = 1)</label>
         <input id="newCustom" placeholder="Ej: CHAMS-VIP-2026" autocapitalize="characters" autocomplete="off">
         <div class="presets" id="presets">
@@ -736,7 +745,7 @@ function keyCard(k, v) {
         }).join("") +
         '<span class="dev-chip add" data-act="adddev">+ device</span>' +
       '</div>' +
-      '<small class="hint">Control device: ' + (devs.length ? 'bloqueada a ' + devs.length + ' device(s). Solo los IDs listados pueden entrar; quita uno para liberarlo.' : 'libre: el primer device que entre con esta key queda ligado automaticamente.') + '</small>' +
+      '<small class="hint">Control device: ' + devs.length + ' / ' + (v.maxDispositivos || 999) + ' device(s). ' + (v.maxDispositivos ? 'La app acepta hasta ' + v.maxDispositivos + ' device(s); quita uno para liberar un cupo.' : 'Sin límite definido.') + '</small>' +
       '<div class="k-actions">' +
         '<button class="btn g xs" data-act="copy">COPIAR</button>' +
         '<button class="btn b xs" data-act="+1">+1D</button>' +
@@ -856,7 +865,9 @@ function openEdit(key) {
     '</div>' +
     '<div class="section-title">Nota / vendedor</div>' +
     '<input id="eNota" value="' + esc(v.nota || "") + '" placeholder="Ej: vendida a @cliente · plan vip" maxlength="80">' +
-    '<div class="section-title">Dispositivos (' + devs.length + ')</div>' +
+    '<div class="section-title">Dispositivos (' + devs.length + ' / ' + (v.maxDispositivos || 999) + ')</div>' +
+    '<label>Máximo de devices permitidos</label>' +
+    '<input type="number" id="eMaxDev" min="1" max="100" value="' + (v.maxDispositivos || 1) + '">' +
     '<div class="row">' +
       '<input id="eNewDev" placeholder="Añadir Android ID..." autocapitalize="off" autocomplete="off">' +
       '<button class="btn b sm none" id="eAddDev" type="button" style="padding:11px 12px">AÑADIR</button>' +
@@ -919,7 +930,8 @@ function openEdit(key) {
       fechaCreacion: fromLocalInput($("#eDate").value),
       baneado: $("#eBan").value === "1",
       nota: $("#eNota").value.trim(),
-      totalDispositivos: devicesOf(keysCache[key] || v).length
+      totalDispositivos: devicesOf(keysCache[key] || v).length,
+      maxDispositivos: Math.max(1, parseInt($("#eMaxDev").value || "1", 10))
     };
     patchKey(key, body).then(function () {
       closeModal(); toast("Key actualizada"); loadKeys();
@@ -1013,18 +1025,25 @@ $$("#presets .chip").forEach(function (c) {
 $("#newDays").addEventListener("input", function () {
   $$("#presets .chip").forEach(function (x) { x.classList.toggle("on", x.dataset.d === $("#newDays").value); });
 });
+$$("#maxdevs .chip").forEach(function (c) {
+  c.onclick = function () {
+    $$("#maxdevs .chip").forEach(function (x) { x.classList.remove("on"); });
+    c.classList.add("on");
+  };
+});
 $("#genKey").onclick = function () {
   var days = parseInt($("#newDays").value || "30", 10);
   var pre = ($("#newPrefix").value || "CHAMS").toUpperCase().replace(/[^A-Z0-9]/g, "") || "CHAMS";
   var qty = Math.max(1, Math.min(100, parseInt($("#newQty").value || "1", 10)));
   var custom = ($("#newCustom").value || "").toUpperCase().replace(/[^A-Z0-9-]/g, "");
+  var maxDev = parseInt(($("#maxdevs .chip.on") || { dataset: { m: "1" } }).dataset.m || "1", 10);
   if (!days || days < 1) { msg("#keyMsg", "Días inválidos", true); return; }
   if (custom && qty > 1) { msg("#keyMsg", "Clave personalizada solo con cantidad = 1", true); return; }
   var made = [], chain = Promise.resolve();
   for (var i = 0; i < qty; i++) {
     (function (idx) {
       var k = (custom && idx === 0) ? custom : (pre + "-" + rnd(4) + "-" + rnd(4) + "-" + rnd(4));
-      var body = { baneado: false, fechaCreacion: Date.now(), diasDuracion: days, dispositivos: {}, totalDispositivos: 0 };
+      var body = { baneado: false, fechaCreacion: Date.now(), diasDuracion: days, dispositivos: {}, totalDispositivos: 0, maxDispositivos: maxDev };
       chain = chain.then(function () {
         if (custom && idx === 0) {
           return api("codigos/" + encodeURIComponent(k)).then(function (ex) {
