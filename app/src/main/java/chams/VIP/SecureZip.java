@@ -18,7 +18,7 @@ import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 public final class SecureZip {
-    public static final String PASSWORD = "NECK";
+    public static final String PASSWORD = Native.str(1);
 
     private static final class Entry {
         String name;

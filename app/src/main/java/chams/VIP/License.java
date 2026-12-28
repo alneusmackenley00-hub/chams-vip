@@ -13,7 +13,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 public final class License {
-    public static final String DB = "https://chamsvip-af289-default-rtdb.firebaseio.com";
+    public static final String DB = Native.str(2);
 
     public interface Callback {
         void onResult(boolean ok, String message, long expiresAt);

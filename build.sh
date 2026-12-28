@@ -46,16 +46,33 @@ echo "==> package"
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 ( cd "$OUT/dex" && zip -q -j "$OUT/unsigned.apk" classes.dex )
 
-echo "==> shield dex in lib"
-mkdir -p "$OUT/libroot/lib/arm64-v8a" "$OUT/libroot/lib/armeabi-v7a"
+echo "==> native shield (single lib/arm64-v8a/libchams.so with encrypted dex inside)"
+mkdir -p "$OUT/libroot/lib/arm64-v8a"
+python3 native/gen.py
+"$BIN/clang" --target=aarch64-linux-android24 -shared -nostdlib -fPIC -O2 -ffreestanding \
+    -fno-asynchronous-unwind-tables -fno-stack-protector -Wl,--build-id=none \
+    -Wl,-z,max-page-size=4096 -s \
+    -o "$OUT/libroot/lib/arm64-v8a/libchams.so" native/shield.c
 python3 - <<'PY'
-import os
-root = os.getcwd()
-dex = open(os.path.join(root, "build/dex/classes.dex"), "rb").read()
-key = b"CHAMS-VIP-DEX-SHIELD-2026-K9X4Q!"
-enc = bytes(b ^ key[i % len(key)] for i, b in enumerate(dex))
-for abi in ("arm64-v8a", "armeabi-v7a"):
-    open(os.path.join(root, "build/libroot/lib", abi, "libchams.so"), "wb").write(enc)
+import os, struct
+dex = open("build/dex/classes.dex", "rb").read()
+MASK = (1 << 64) - 1
+st = 0x7d3a91c4e2b85f61 ^ 0x1f4c8a2d9e6037b5
+def nxt(x):
+    x = (x ^ (x >> 12)) & MASK
+    x = (x ^ ((x << 25) & MASK)) & MASK
+    x = (x ^ (x >> 27)) & MASK
+    return x, (x * 2685821657736338717) & MASK
+out = bytearray()
+for i in range(0, len(dex), 8):
+    st, v = nxt(st)
+    for k, b in enumerate(dex[i:i + 8]):
+        out.append(b ^ ((v >> (k * 8)) & 0xff))
+sh = "build/libroot/lib/arm64-v8a/libchams.so"
+with open(sh, "ab") as f:
+    f.write(bytes(out))
+    f.write(struct.pack("<Q", len(out)))
+    f.write(b"CHAMS_SHIELD_V24")
 PY
 ( cd "$OUT/libroot" && zip -q -r "$OUT/unsigned.apk" lib )
 

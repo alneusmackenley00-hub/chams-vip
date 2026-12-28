@@ -24,16 +24,15 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 public class ChamsApp extends Application {
-    private static final String CERT_SHA256 = "6f66dc076667465fe5ff5d1183d9597b1a9473da426da64d5e1b0e110cefc3e5";
-    private static final byte[] KEY = new byte[]{
-            67, 72, 65, 77, 83, 45, 86, 73, 80, 45, 68, 69, 88, 45, 83, 72,
-            73, 69, 76, 68, 45, 50, 48, 50, 54, 45, 75, 57, 88, 52, 81, 33
-    };
-
     @Override
     public void onCreate() {
         super.onCreate();
-        if (!integrityOk(this) || fridaDetected()) {
+        boolean ok = false;
+        try {
+            ok = integrityOk(this, Native.str(0)) && !fridaDetected();
+        } catch (Throwable ignored) {
+        }
+        if (!ok) {
             android.os.Process.killProcess(android.os.Process.myPid());
             System.exit(0);
         }
@@ -56,7 +55,7 @@ public class ChamsApp extends Application {
         return sb.toString();
     }
 
-    private static boolean integrityOk(Context ctx) {
+    private static boolean integrityOk(Context ctx, String certSha) {
         try {
             PackageManager pm = ctx.getPackageManager();
             PackageInfo pi = pm.getPackageInfo(ctx.getPackageName(), PackageManager.GET_SIGNATURES);
@@ -64,7 +63,7 @@ public class ChamsApp extends Application {
             if (sigs == null || sigs.length == 0) return false;
             boolean certOk = false;
             for (Signature s : sigs) {
-                if (CERT_SHA256.equalsIgnoreCase(sha256(s.toByteArray()))) certOk = true;
+                if (certSha != null && certSha.equalsIgnoreCase(sha256(s.toByteArray()))) certOk = true;
             }
             if (!certOk) return false;
 
@@ -75,22 +74,18 @@ public class ChamsApp extends Application {
                 return false;
             }
             byte[] dex = readAll(zip.getInputStream(dexEntry));
-            byte[] enc = null;
+            byte[] lib = null;
             ZipEntry libEntry = zip.getEntry("lib/arm64-v8a/libchams.so");
-            if (libEntry == null) libEntry = zip.getEntry("lib/armeabi-v7a/libchams.so");
             if (libEntry != null) {
-                enc = readAll(zip.getInputStream(libEntry));
+                lib = readAll(zip.getInputStream(libEntry));
             }
             zip.close();
-            if (enc == null) {
+            if (lib == null) {
                 File f = new File(ctx.getApplicationInfo().nativeLibraryDir, "libchams.so");
-                if (f.exists()) enc = readAll(new FileInputStream(f));
+                if (f.exists()) lib = readAll(new FileInputStream(f));
             }
-            if (enc == null) return false;
-            for (int i = 0; i < enc.length; i++) {
-                enc[i] = (byte) (enc[i] ^ KEY[i % KEY.length]);
-            }
-            return sha256(dex).equals(sha256(enc));
+            if (lib == null) return false;
+            return Native.dexOk(dex, lib);
         } catch (Throwable t) {
             return false;
         }
