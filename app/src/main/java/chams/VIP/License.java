@@ -111,13 +111,9 @@ public final class License {
                             if (devs.optBoolean(id, false)) bound.add(id);
                         }
                     }
-                    int maxDev = o.optInt("maxDispositivos", 999);
-                    if (maxDev < 1) maxDev = 1;
+                    // No automatic device limit in the app: the admin controls devices manually
+                    // (add / remove / reset). Any device that logs in is registered.
                     if (!bound.contains(dev)) {
-                        if (bound.size() >= maxDev) {
-                            cb.onResult(false, "Esta key ya llego a su limite de " + maxDev + " device(s). Pide al admin que libere un device.", 0);
-                            return;
-                        }
                         request("PUT", "codigos/" + key + "/dispositivos/" + dev, "true");
                         request("PATCH", "codigos/" + key, "{\"totalDispositivos\":" + (bound.size() + 1) + "}");
                     }

@@ -307,7 +307,7 @@ label{color:#c6c6d8 !important;letter-spacing:.16em !important;font-size:10px !i
       <div><h1>CHAMS <span>VIP</span></h1><div class="sub">Admin Panel</div></div>
     </div>
     <div class="bar-right">
-      <span class="badge" id="who">admin</span><span class="badge" style="margin-left:6px;opacity:.7">v3 devices</span>
+      <span class="badge" id="who">admin</span><span class="badge" style="margin-left:6px;opacity:.7">v4 manual</span>
       <button class="btn g sm hidden" id="logout">SALIR</button>
     </div>
   </div>
@@ -354,17 +354,6 @@ label{color:#c6c6d8 !important;letter-spacing:.16em !important;font-size:10px !i
           <div><label>Días de duración</label><input type="number" id="newDays" value="30" min="1" inputmode="numeric"></div>
           <div><label>Prefijo</label><input id="newPrefix" value="CHAMS" maxlength="10" autocapitalize="characters"></div>
           <div><label>Cantidad</label><input type="number" id="newQty" value="1" min="1" max="100" inputmode="numeric"></div>
-        </div>
-        <label>Dispositivos permitidos por key <span style="color:#ff5a5f">(control device · libre)</span></label>
-        <div class="grid2" style="align-items:end">
-          <div><input type="number" id="newMaxDev" value="1" min="1" max="999" inputmode="numeric" placeholder="Ej: 1, 3, 5, 99..."></div>
-          <div class="presets" id="maxdevs" style="margin:0">
-            <span class="chip" data-m="1">1</span>
-            <span class="chip" data-m="3">3</span>
-            <span class="chip" data-m="4">4</span>
-            <span class="chip" data-m="5">5</span>
-            <span class="chip" data-m="10">10</span>
-          </div>
         </div>
         <label>Clave personalizada (opcional · solo si cantidad = 1)</label>
         <input id="newCustom" placeholder="Ej: CHAMS-VIP-2026" autocapitalize="characters" autocomplete="off">
@@ -809,7 +798,7 @@ function keyCard(k, v) {
         }).join("") +
         '<span class="dev-chip add" data-act="adddev">+ device</span>' +
       '</div>' +
-      '<small class="hint">Control device: ' + devs.length + ' / ' + (v.maxDispositivos || 999) + ' device(s). ' + (v.maxDispositivos ? 'La app acepta hasta ' + v.maxDispositivos + ' device(s); quita uno para liberar un cupo.' : 'Sin límite definido.') + '</small>' +
+      '<small class="hint">Control device: ' + (devs.length ? devs.length + ' device(s) registrado(s). Tú controlas: quita uno para bloquearlo o añade un Android ID manualmente.' : 'Sin devices. El próximo que entre con esta key queda registrado automáticamente.') + '</small>' +
       '<div class="k-actions">' +
         '<button class="btn g xs" data-act="copy">COPIAR</button>' +
         '<button class="btn b xs" data-act="+1">+1D</button>' +
@@ -929,9 +918,7 @@ function openEdit(key) {
     '</div>' +
     '<div class="section-title">Nota / vendedor</div>' +
     '<input id="eNota" value="' + esc(v.nota || "") + '" placeholder="Ej: vendida a @cliente · plan vip" maxlength="80">' +
-    '<div class="section-title">Dispositivos (' + devs.length + ' / ' + (v.maxDispositivos || 999) + ')</div>' +
-    '<label>Máximo de devices permitidos</label>' +
-    '<input type="number" id="eMaxDev" min="1" max="999" value="' + (v.maxDispositivos || 1) + '">' +
+    '<div class="section-title">Dispositivos (' + devs.length + ')</div>' +
     '<div class="row">' +
       '<input id="eNewDev" placeholder="Añadir Android ID..." autocapitalize="off" autocomplete="off">' +
       '<button class="btn b sm none" id="eAddDev" type="button" style="padding:11px 12px">AÑADIR</button>' +
@@ -994,8 +981,7 @@ function openEdit(key) {
       fechaCreacion: fromLocalInput($("#eDate").value),
       baneado: $("#eBan").value === "1",
       nota: $("#eNota").value.trim(),
-      totalDispositivos: devicesOf(keysCache[key] || v).length,
-      maxDispositivos: Math.max(1, parseInt($("#eMaxDev").value || "1", 10))
+      totalDispositivos: devicesOf(keysCache[key] || v).length
     };
     patchKey(key, body).then(function () {
       closeModal(); toast("Key actualizada"); loadKeys();
@@ -1089,29 +1075,18 @@ $$("#presets .chip").forEach(function (c) {
 $("#newDays").addEventListener("input", function () {
   $$("#presets .chip").forEach(function (x) { x.classList.toggle("on", x.dataset.d === $("#newDays").value); });
 });
-$$("#maxdevs .chip").forEach(function (c) {
-  c.onclick = function () {
-    $$("#maxdevs .chip").forEach(function (x) { x.classList.remove("on"); });
-    c.classList.add("on");
-    $("#newMaxDev").value = c.dataset.m;
-  };
-});
-$("#newMaxDev").addEventListener("input", function () {
-  $$("#maxdevs .chip").forEach(function (x) { x.classList.toggle("on", x.dataset.m === $("#newMaxDev").value); });
-});
 $("#genKey").onclick = function () {
   var days = parseInt($("#newDays").value || "30", 10);
   var pre = ($("#newPrefix").value || "CHAMS").toUpperCase().replace(/[^A-Z0-9]/g, "") || "CHAMS";
   var qty = Math.max(1, Math.min(100, parseInt($("#newQty").value || "1", 10)));
   var custom = ($("#newCustom").value || "").toUpperCase().replace(/[^A-Z0-9-]/g, "");
-  var maxDev = Math.max(1, Math.min(999, parseInt($("#newMaxDev").value || "1", 10)));
   if (!days || days < 1) { msg("#keyMsg", "Días inválidos", true); return; }
   if (custom && qty > 1) { msg("#keyMsg", "Clave personalizada solo con cantidad = 1", true); return; }
   var made = [], chain = Promise.resolve();
   for (var i = 0; i < qty; i++) {
     (function (idx) {
       var k = (custom && idx === 0) ? custom : (pre + "-" + rnd(4) + "-" + rnd(4) + "-" + rnd(4));
-      var body = { baneado: false, fechaCreacion: Date.now(), diasDuracion: days, dispositivos: {}, totalDispositivos: 0, maxDispositivos: maxDev };
+      var body = { baneado: false, fechaCreacion: Date.now(), diasDuracion: days, dispositivos: {}, totalDispositivos: 0 };
       chain = chain.then(function () {
         if (custom && idx === 0) {
           return api("codigos/" + encodeURIComponent(k)).then(function (ex) {
