@@ -8,6 +8,7 @@ import rikka.shizuku.Shizuku;
 
 public final class ShizukuHelper {
     public static final int REQUEST_CODE = 0x51;
+    private static Boolean rootCache;
 
     private ShizukuHelper() {
     }
@@ -28,8 +29,21 @@ public final class ShizukuHelper {
         }
     }
 
+    public static boolean rootOk() {
+        if (rootCache == null) {
+            try {
+                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", "id"});
+                rootCache = p.waitFor() == 0;
+                p.destroy();
+            } catch (Throwable t) {
+                rootCache = false;
+            }
+        }
+        return rootCache;
+    }
+
     public static boolean ready() {
-        return granted();
+        return granted() || rootOk();
     }
 
     public static void request() {
@@ -51,27 +65,31 @@ public final class ShizukuHelper {
             } catch (Throwable ignored) {
             }
         }
-        try {
-            Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
-            int code = p.waitFor();
-            p.destroy();
-            return code;
-        } catch (Throwable ignored) {
+        if (rootOk()) {
+            try {
+                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
+                int code = p.waitFor();
+                p.destroy();
+                return code;
+            } catch (Throwable ignored) {
+            }
         }
-        return -1;
+        return -2;
     }
 
     public static String statusText() {
         try {
             if (!Shizuku.pingBinder()) {
+                if (rootOk()) return "Acceso: root";
                 return "Shizuku: no activo";
             }
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
                 return "Shizuku: listo";
             }
+            if (rootOk()) return "Acceso: root";
             return "Shizuku: sin permiso";
         } catch (Throwable t) {
-            return "Shizuku: no instalado";
+            return rootOk() ? "Acceso: root" : "Shizuku: no instalado";
         }
     }
 }

@@ -6,13 +6,16 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.MediaPlayer;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -31,6 +34,8 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 
+import rikka.shizuku.Shizuku;
+
 public class PanelService extends Service {
     private static final String FF = "/storage/emulated/0/Android/data/com.dts.freefireth/files/contentcache/Optional/android";
     private static final String BUNDLES = FF + "/gameassetbundles";
@@ -43,16 +48,48 @@ public class PanelService extends Service {
     private View root;
     private WindowManager.LayoutParams lp;
     private TextView status;
+    private TextView infoBox;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private boolean suppress;
+    private MediaPlayer music;
+    private boolean musicOn;
+    private boolean permRequested;
+
+    private final Shizuku.OnRequestPermissionResultListener permListener = new Shizuku.OnRequestPermissionResultListener() {
+        public void onRequestPermissionResult(int requestCode, int grantResult) {
+            if (requestCode != ShizukuHelper.REQUEST_CODE) return;
+            permRequested = false;
+            if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                ui.post(new Runnable() {
+                    public void run() {
+                        toast("Shizuku autorizado");
+                        retryPending();
+                        refreshStatus();
+                    }
+                });
+            } else {
+                ui.post(new Runnable() {
+                    public void run() {
+                        toast("Permiso Shizuku denegado");
+                        refreshStatus();
+                    }
+                });
+            }
+        }
+    };
 
     @Override
     public void onCreate() {
         super.onCreate();
         prefs = getSharedPreferences("chams", MODE_PRIVATE);
+        try {
+            Shizuku.addRequestPermissionResultListener(permListener);
+        } catch (Throwable ignored) {
+        }
         startForeground(1, buildNotification());
         showPanel();
+        startMusic();
     }
 
     private Notification buildNotification() {
@@ -67,6 +104,42 @@ public class PanelService extends Service {
                 .setSmallIcon(android.R.drawable.ic_menu_manage)
                 .setOngoing(true);
         return b.build();
+    }
+
+    private void startMusic() {
+        try {
+            if (music == null) {
+                music = MediaPlayer.create(this, R.raw.phonk);
+                if (music != null) {
+                    music.setLooping(true);
+                    music.setVolume(0.7f, 0.7f);
+                }
+            }
+            if (music != null && !music.isPlaying()) {
+                music.start();
+                musicOn = true;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void toggleMusic() {
+        try {
+            if (music == null) {
+                startMusic();
+                return;
+            }
+            if (music.isPlaying()) {
+                music.pause();
+                musicOn = false;
+                toast("Musica off");
+            } else {
+                music.start();
+                musicOn = true;
+                toast("Phonk on");
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private int dp(int v) {
@@ -121,8 +194,17 @@ public class PanelService extends Service {
         title.setTypeface(null, Typeface.BOLD);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        TextView note = label("♪", 14, 0xFF9A9AA6);
+        note.setPadding(dp(6), 0, dp(6), 0);
+        note.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                toggleMusic();
+            }
+        });
+        header.addView(note);
+
         TextView min = label("—", 16, 0xFF9A9AA6);
-        min.setPadding(dp(8), 0, dp(8), 0);
+        min.setPadding(dp(6), 0, dp(6), 0);
         min.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 toast("Panel minimizado");
@@ -141,13 +223,18 @@ public class PanelService extends Service {
         box.addView(header);
 
         box.addView(row("AIM", "AIM LEGIT", "aim"));
-        box.addView(row("ANTENA", "HOLO ANTENA", "antena"));
-        box.addView(row("ARMAS", "HOLO ARMAS", "armas"));
-        box.addView(row("INFO", "STATUS", "info"));
+        box.addView(row("HOLO ANTENA", "Visual hologram antenna", "antena"));
+        box.addView(row("HOLO ARMAS", "Visual hologram weapons", "armas"));
+        box.addView(row("INFO", "KEY / SELLER / DEVICE", "info"));
 
-        status = label("", 10, 0xFF9A9AA6);
-        status.setPadding(dp(2), dp(6), dp(2), 0);
-        status.setVisibility(prefs.getBoolean("info", false) ? View.VISIBLE : View.GONE);
+        infoBox = label("", 10, 0xFF9A9AA6);
+        infoBox.setPadding(dp(4), dp(6), dp(4), 0);
+        infoBox.setLineSpacing(dp(3), 1f);
+        infoBox.setVisibility(prefs.getBoolean("info", false) ? View.VISIBLE : View.GONE);
+        box.addView(infoBox);
+
+        status = label("", 9, 0xFF7A7A88);
+        status.setPadding(dp(4), dp(4), dp(4), 0);
         box.addView(status);
 
         root = box;
@@ -199,7 +286,7 @@ public class PanelService extends Service {
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t = label(name, 12, 0xFFF2F2F5);
+        TextView t = label(name, 11, 0xFFF2F2F5);
         t.setTypeface(null, Typeface.BOLD);
         texts.addView(t);
         TextView s = label(sub, 8, 0xFF7A7A88);
@@ -213,19 +300,18 @@ public class PanelService extends Service {
                 if (suppress) return;
                 prefs.edit().putBoolean(key, checked).apply();
                 if ("antena".equals(key) || "armas".equals(key)) {
-                    if (checked && !ShizukuHelper.granted()) {
-                        ShizukuHelper.request();
-                        toast("Autorise Shizuku y vuelve a activar " + key.toUpperCase());
-                        suppress = true;
-                        b.setChecked(false);
-                        suppress = false;
-                        prefs.edit().putBoolean(key, false).apply();
+                    if (checked && !ShizukuHelper.ready()) {
+                        if (!permRequested) {
+                            permRequested = true;
+                            ShizukuHelper.request();
+                        }
+                        toast("Autorise Shizuku (o root) y se inyectara " + key.toUpperCase());
                         refreshStatus();
                         return;
                     }
                     inject(key, checked);
                 } else if ("info".equals(key)) {
-                    status.setVisibility(checked ? View.VISIBLE : View.GONE);
+                    infoBox.setVisibility(checked ? View.VISIBLE : View.GONE);
                     refreshStatus();
                 } else {
                     toast(checked ? "AIM LEGIT activado" : "AIM LEGIT desactivado");
@@ -236,6 +322,11 @@ public class PanelService extends Service {
         return r;
     }
 
+    private void retryPending() {
+        if (prefs.getBoolean("antena", false)) inject("antena", true);
+        if (prefs.getBoolean("armas", false)) inject("armas", true);
+    }
+
     private void toast(String s) {
         Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
     }
@@ -243,13 +334,15 @@ public class PanelService extends Service {
     private void refreshStatus() {
         ui.post(new Runnable() {
             public void run() {
-                if (status == null) return;
+                if (infoBox == null || status == null) return;
                 String key = prefs.getString("key", "");
-                String txt = ShizukuHelper.statusText()
-                        + "\nKey: " + key
-                        + "\nANTENA: " + (prefs.getBoolean("antena", false) ? "inyectado" : "apagado")
-                        + "\nARMAS: " + (prefs.getBoolean("armas", false) ? "inyectado" : "apagado");
-                status.setText(txt);
+                String dev = Build.MANUFACTURER + " " + Build.MODEL;
+                infoBox.setText("KEY: " + key
+                        + "\nSELLER: CHAMS VIP"
+                        + "\nDEVICE: " + dev
+                        + "\nANTENA: " + (prefs.getBoolean("antena", false) ? "ON" : "OFF")
+                        + "   ARMAS: " + (prefs.getBoolean("armas", false) ? "ON" : "OFF"));
+                status.setText(ShizukuHelper.statusText() + "  |  " + (musicOn ? "phonk on" : "phonk off"));
             }
         });
     }
@@ -311,12 +404,10 @@ public class PanelService extends Service {
                     public void run() {
                         if (c == 0) {
                             toast(mode.toUpperCase() + (on ? " inyectado" : " restaurado"));
+                        } else if (c == -2) {
+                            toast("Sin acceso: autoriza Shizuku o root");
                         } else {
                             toast("Error de inyeccion " + mode.toUpperCase() + " (" + c + ")");
-                            prefs.edit().putBoolean(mode, false).apply();
-                            suppress = true;
-                            showPanel();
-                            suppress = false;
                         }
                         refreshStatus();
                     }
@@ -332,6 +423,18 @@ public class PanelService extends Service {
 
     @Override
     public void onDestroy() {
+        try {
+            Shizuku.removeRequestPermissionResultListener(permListener);
+        } catch (Throwable ignored) {
+        }
+        if (music != null) {
+            try {
+                music.stop();
+                music.release();
+            } catch (Throwable ignored) {
+            }
+            music = null;
+        }
         if (wm != null && root != null) {
             try {
                 wm.removeView(root);

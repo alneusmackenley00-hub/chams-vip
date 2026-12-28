@@ -156,48 +156,13 @@ public class MainActivity extends Activity {
     }
 
     private void goPanel() {
-        if (Settings.canDrawOverlays(this)) {
-            startPanel();
-            return;
-        }
-        pendingStart = true;
-        status.setText("Necesitas conceder el permiso de superposicion");
-        try {
-            Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
-            startActivityForResult(i, REQ_OVERLAY);
-        } catch (Throwable t) {
-            Toast.makeText(this, "No se pudo abrir el permiso de superposicion", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void startPanel() {
-        Intent i = new Intent(this, PanelService.class);
-        if (Build.VERSION.SDK_INT >= 26) {
-            startForegroundService(i);
-        } else {
-            startService(i);
-        }
+        startActivity(new Intent(this, InjectActivity.class));
         finish();
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_OVERLAY) {
-            if (Settings.canDrawOverlays(this)) {
-                startPanel();
-            } else {
-                Toast.makeText(this, "Necesitas dar el permiso de superposicion", Toast.LENGTH_SHORT).show();
-            }
-        }
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (pendingStart && Settings.canDrawOverlays(this)) {
-            pendingStart = false;
-            startPanel();
-        }
-    }
 }
