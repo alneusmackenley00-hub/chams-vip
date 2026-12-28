@@ -111,8 +111,22 @@ public final class License {
                             if (devs.optBoolean(id, false)) bound.add(id);
                         }
                     }
-                    // No automatic device limit in the app: the admin controls devices manually
-                    // (add / remove / reset). Any device that logs in is registered.
+                    // Device limit chosen by the admin in the panel:
+                    //  maxDispositivos > 0  -> key accepts at most N devices (0 or missing = unlimited).
+                    //  With a limit set, the key is also locked to the listed devices.
+                    int maxDev = o.optInt("maxDispositivos", 0);
+                    if (maxDev > 0) {
+                        if (!bound.contains(dev)) {
+                            if (!bound.isEmpty()) {
+                                cb.onResult(false, "Key ligada a otro dispositivo. Pide al admin que libere tu device.", 0);
+                                return;
+                            }
+                            if (bound.size() >= maxDev) {
+                                cb.onResult(false, "Esta key ya llego a su limite de " + maxDev + " device(s).", 0);
+                                return;
+                            }
+                        }
+                    }
                     if (!bound.contains(dev)) {
                         request("PUT", "codigos/" + key + "/dispositivos/" + dev, "true");
                         request("PATCH", "codigos/" + key, "{\"totalDispositivos\":" + (bound.size() + 1) + "}");
